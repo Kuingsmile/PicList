@@ -515,139 +515,22 @@
               </button>
             </template>
             <template #default="{ item, index }">
-              <div
-                class="group/card relative flex h-full w-full flex-col overflow-hidden rounded-lg border bg-bg-secondary shadow-sm transition-all duration-fast ease-apple hover:shadow-md"
-                :class="
-                  choosedList[item.id || '']
-                    ? 'border-accent ring-2 ring-accent/40'
-                    : 'border-border hover:border-accent/60'
-                "
-              >
-                <div
-                  class="relative flex min-h-0 flex-1 cursor-pointer items-center justify-center overflow-hidden bg-bg-tertiary focus-visible:focus-ring"
-                  role="button"
-                  tabindex="0"
-                  :aria-label="
-                    selectedCount
-                      ? t('common.fileTable.selectFile', { name: item.fileName || '' })
-                      : `${t('common.fileTable.open')}: ${item.fileName || ''}`
-                  "
-                  @keydown.enter.prevent="zoomImage(index)"
-                  @keydown.space.prevent="handleChooseImage(!choosedList[item.id || ''], index)"
-                  @click="handleCardClick(item, index, $event)"
-                >
-                  <img
-                    v-if="galleryActive"
-                    decoding="async"
-                    loading="lazy"
-                    :src="displayImageSources[item.key || ''] || buildDisplayImageSrc(item)"
-                    :alt="item.fileName || ''"
-                    class="object-contain transition-transform duration-medium ease-apple group-hover/card:scale-[1.03]"
-                    :class="getGalleryFileIconSource(item) ? 'h-[56px] w-[56px]' : 'h-full w-full'"
-                    draggable="false"
-                    @load="onImageLoad(item)"
-                    @error="onImageError(item)"
-                  />
-                  <div
-                    v-if="!getGalleryFileIconSource(item) && !imageLoadStates[item.key || '']"
-                    class="absolute inset-0 flex items-center justify-center bg-bg-tertiary"
-                  >
-                    <div
-                      class="h-[22px] w-[22px] animate-spin rounded-full border-2 border-border-secondary border-t-accent"
-                    />
-                  </div>
-                  <div
-                    v-if="choosedList[item.id || '']"
-                    class="pointer-events-none absolute inset-0 bg-accent/10"
-                    aria-hidden="true"
-                  />
-                </div>
-
-                <!-- Selection checkbox -->
-                <label
-                  class="absolute top-2 left-2 z-1 flex cursor-pointer transition-opacity duration-fast ease-apple group-hover/card:opacity-100 focus-within:opacity-100"
-                  :class="selectedCount ? 'opacity-100' : 'opacity-0'"
-                  @click.stop
-                >
-                  <input
-                    v-model="choosedList[item.id ? item.id : '']"
-                    type="checkbox"
-                    class="peer sr-only"
-                    :aria-label="t('common.fileTable.selectFile', { name: item.fileName || '' })"
-                    @change="e => handleChooseImage((e.target as HTMLInputElement).checked, index)"
-                  />
-                  <span
-                    class="group/check flex h-[28px] w-[28px] items-center justify-center rounded-md bg-bg-secondary/90 shadow-sm backdrop-blur-sm transition-all duration-fast ease-apple peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
-                    aria-hidden="true"
-                  >
-                    <CheckIcon v-if="choosedList[item.id || '']" :size="16" :stroke-width="3" class="text-white" />
-                    <span
-                      v-else
-                      class="h-[16px] w-[16px] rounded-sm border-2 border-accent/60 transition-colors duration-fast ease-apple group-hover/check:border-accent"
-                    />
-                  </span>
-                </label>
-
-                <!-- Quick actions -->
-                <div
-                  class="absolute top-2 right-2 z-1 flex gap-1 opacity-0 transition-opacity duration-fast ease-apple group-hover/card:opacity-100 focus-within:opacity-100"
-                >
-                  <button
-                    v-for="action in cardActions"
-                    :key="action.key"
-                    v-tooltip="action.label"
-                    type="button"
-                    :aria-label="action.label"
-                    class="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-md bg-bg-secondary/90 text-main shadow-sm backdrop-blur-sm transition-all duration-fast ease-apple focus-visible:focus-ring"
-                    :class="
-                      action.key === 'delete' ? 'hover:bg-danger hover:text-white' : 'hover:bg-accent hover:text-white'
-                    "
-                    @click.stop="action.run(item, index)"
-                  >
-                    <component :is="action.icon" :size="15" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div
-                  class="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-t border-border-secondary px-3 py-2"
-                >
-                  <button
-                    type="button"
-                    class="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left focus-visible:focus-ring"
-                    :aria-label="t('common.fileTable.selectFile', { name: item.fileName || '' })"
-                    :aria-pressed="!!choosedList[item.id || '']"
-                    @click.stop="handleChooseImage(!choosedList[item.id || ''], index)"
-                  >
-                    <span class="flex min-w-0 items-center gap-2">
-                      <span
-                        v-tooltip.overflow="item.fileName || ''"
-                        class="min-w-0 flex-1 truncate text-sm font-medium text-main"
-                      >
-                        {{ formatFileName(item.fileName || '') }}
-                      </span>
-                      <span
-                        v-if="fileType(item)"
-                        class="shrink-0 rounded bg-accent/10 px-1.5 py-px text-[10px] font-semibold text-accent uppercase"
-                      >
-                        {{ fileType(item) }}
-                      </span>
-                    </span>
-                    <span class="flex min-w-0 items-center gap-1 text-xs text-secondary">
-                      <span class="truncate">{{ providerName(item) }}</span>
-                      <template v-if="item.updatedAt">
-                        <span aria-hidden="true">·</span>
-                        <span class="shrink-0 tabular-nums">{{ formatCardDate(item) }}</span>
-                      </template>
-                    </span>
-                  </button>
-                  <GalleryItemTags
-                    :tags="item.galleryTags"
-                    :name="item.fileName || ''"
-                    :class="item.galleryTags.length ? 'basis-full' : 'shrink-0'"
-                    @edit="tagEditor?.open([item])"
-                  />
-                </div>
-              </div>
+              <GalleryGridCard
+                :item
+                :selected="!!choosedList[item.id || '']"
+                :has-selection="selectedCount > 0"
+                :src="galleryActive ? displayImageSources[item.key] || buildDisplayImageSrc(item) : undefined"
+                :loaded="!!imageLoadStates[item.key]"
+                :provider="providerName(item)"
+                @select="(selected, extend) => handleChooseImage(selected, index, extend)"
+                @open="zoomImage(index)"
+                @copy="copy(item)"
+                @edit="openDialog(item)"
+                @remove="remove(item, index)"
+                @edit-tags="tagEditor?.open([item])"
+                @load="onImageLoad(item)"
+                @error="onImageError(item)"
+              />
             </template>
           </FileCollection>
         </div>
@@ -679,7 +562,6 @@
 import {
   ArrowDownWideNarrowIcon,
   ArrowUpNarrowWideIcon,
-  CheckIcon,
   ChevronDownIcon,
   ClipboardIcon,
   CloudIcon,
@@ -691,7 +573,6 @@ import {
   ImagesIcon,
   LinkIcon,
   ListIcon,
-  Maximize2Icon,
   RefreshCwIcon,
   Rows3Icon,
   Rows4Icon,
@@ -712,7 +593,6 @@ import {
   onBeforeUnmount,
   onDeactivated,
   onWatcherCleanup,
-  reactive,
   ref,
   shallowRef,
   useId,
@@ -728,12 +608,15 @@ import MultiSelect from '@/components/common/MultiSelect.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
 import FileCollection from '@/components/FileCollection.vue'
 import GalleryCopyOptions from '@/components/gallery/GalleryCopyOptions.vue'
+import GalleryGridCard from '@/components/gallery/GalleryGridCard.vue'
 import GalleryItemTags from '@/components/gallery/GalleryItemTags.vue'
 import GalleryTagEditor from '@/components/gallery/GalleryTagEditor.vue'
 import GalleryUrlEditor from '@/components/gallery/GalleryUrlEditor.vue'
 import GalleryHoverPreview from '@/components/GalleryHoverPreview.vue'
 import ImagePreview from '@/components/ImagePreview.vue'
 import { useGalleryActions } from '@/composables/useGalleryActions'
+import { useGalleryPreviews } from '@/composables/useGalleryPreviews'
+import { useGallerySelection } from '@/composables/useGallerySelection'
 import { fetchGalleryRows, useGalleryWindow } from '@/composables/useGalleryWindow'
 import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
@@ -741,13 +624,12 @@ import { UPLOAD_PAGE } from '@/router/config'
 import { getConfig, saveConfig } from '@/services/configService'
 import { configPaths } from '@/utils/configPaths'
 import { type FileColumn, fileDate, fileType, formatCollectionDate } from '@/utils/fileCollection'
-import { getGalleryFileIconSource, getGalleryPreviewSource, getJxlPreviewSource } from '@/utils/galleryPreview'
+import { getGalleryFileIconSource } from '@/utils/galleryPreview'
 import { IPasteStyle } from '#/constants/app'
 import { UPDATE_GALLERY } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { GALLERY_READ_LIMIT, type GalleryQuery, type GallerySortField, type queryGallery } from '#/galleryQuery'
 import { normalizeGalleryTags } from '#/galleryTags'
-import { PreviewCache } from '#/utils/previewCache'
 import { addCacheBustParam as withCacheBustParam } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
 
@@ -802,7 +684,15 @@ const hoverPreviewId = useId()
 
 const hoverPreviewItem = shallowRef<IGalleryItem>()
 
-const choosedList: IObjT<boolean> = reactive({})
+const {
+  choosedList,
+  isAllSelected,
+  selectedCount,
+  handleChooseImage,
+  clearChoosedList,
+  setAllSelected,
+  retainSelection,
+} = useGallerySelection(filteredIds)
 const urlEditor = useTemplateRef('urlEditor')
 const tagEditor = useTemplateRef('tagEditor')
 async function editSelectedTags() {
@@ -865,10 +755,6 @@ const filterTags = computed(() => {
 
 const galleryPicBedFilterSetting = ref<string[]>([])
 
-const lastChoosed = ref<string>()
-
-const isShiftKeyPress = ref<boolean>(false)
-
 const searchText = ref<string>('')
 
 const searchTextURL = ref<string>('')
@@ -886,10 +772,6 @@ const useShortUrl = ref<string>('longUrl')
 const dateRangeStart = ref('')
 
 const dateRangeEnd = ref('')
-
-const picBedDropdownOpen = ref(false)
-
-const sortDropdownOpen = ref(false)
 
 const enableAdvancedAnimation = ref(false)
 
@@ -912,25 +794,7 @@ const sortAscending = ref(false)
 
 const userGridColumns = useStorage<number>('galleryGridColumns', 4)
 
-const imageLoadStates = reactive<Record<string, boolean>>({})
-
-const imageErrorStates = reactive<Record<string, boolean>>({})
-
-const displayImageSources = reactive<Record<string, string>>({})
-
-const jxlPreviewCache = reactive<Record<string, string>>({})
-
-const jxlPreviewLoading = reactive<Record<string, boolean>>({})
-
-const jxlPreviewErrors = reactive<Record<string, boolean>>({})
-
-const previewCache = new PreviewCache(jxlPreviewCache)
-
-const cacheBustToken = ref(Date.now())
-
 const visibleGalleryIndexes = ref<number[]>([])
-
-let jxlPreviewGeneration = 0
 
 // Fewer columns mean wider cards, so give them more height to keep thumbnails roughly proportional.
 const gridItemHeight = computed(() => {
@@ -955,23 +819,6 @@ const tableColumns = computed<FileColumn<IGalleryItem>[]>(() => [
     label: t('common.fileTable.provider'),
     width: 130,
     value: providerName,
-  },
-])
-
-const cardActions = computed(() => [
-  {
-    key: 'open',
-    label: t('common.fileTable.open'),
-    icon: Maximize2Icon,
-    run: (_: IGalleryItem, i: number) => zoomImage(i),
-  },
-  { key: 'copy', label: t('pages.gallery.copy'), icon: ClipboardIcon, run: (item: IGalleryItem) => copy(item) },
-  { key: 'edit', label: t('pages.gallery.edit'), icon: EditIcon, run: (item: IGalleryItem) => openDialog(item) },
-  {
-    key: 'delete',
-    label: t('pages.gallery.delete'),
-    icon: TrashIcon,
-    run: (item: IGalleryItem, i: number) => remove(item, i),
   },
 ])
 
@@ -1001,9 +848,24 @@ const {
   reset: resetGalleryWindow,
 } = useGalleryWindow(filteredIds, visibleGalleryIndexes, previewIndex, galleryActive)
 const resolveGalleryItem = (entry: IGalleryItem) => galleryItemsByKey.value.get(entry.key)
-const loadedItems = computed(() => [...galleryItemsByKey.value.values()])
 
-const activeJxlPreviewSources = computed(() => getActiveJxlPreviewSources())
+const {
+  imageLoadStates,
+  displayImageSources,
+  buildDisplayImageSrc,
+  onImageLoad,
+  onImageError,
+  ensureJxlPreview,
+  handleVisibleIndexesChange,
+  resetPreviews,
+  clearPreviews,
+} = useGalleryPreviews({
+  filteredIds,
+  visibleGalleryIndexes,
+  galleryItemsByKey,
+  galleryActive,
+  isAlwaysForceReload,
+})
 
 const currentPreviewItem = computed(() =>
   previewIndex.value === undefined ? undefined : galleryItemsByKey.value.get(filteredIds.value[previewIndex.value]),
@@ -1013,14 +875,6 @@ const currentPreviewImage = computed(() => {
   if (!item) return windowLoadFailed.value ? { src: '', intro: '' } : undefined
   const src = buildDisplayImageSrc(item)
   return { intro: item.intro, src: isAlwaysForceReload.value ? withCacheBustParam(src, Date.now()) : src }
-})
-
-const isAllSelected = computed(() => {
-  return filteredIds.value.length > 0 && filteredIds.value.every(id => choosedList[id])
-})
-
-const selectedCount = computed(() => {
-  return Object.values(choosedList).filter(v => v).length
 })
 
 watch(pasteStyle, async newVal => {
@@ -1033,25 +887,14 @@ watch(useShortUrl, async newVal => {
   await saveConfig(configPaths.settings.useShortUrl, newVal === 'shortUrl')
 })
 
-watch(loadedItems, items => {
+watch(galleryItemsByKey, () => {
   if (hoverPreviewItem.value && !galleryItemsByKey.value.has(hoverPreviewItem.value.key)) hoverPreviewRef.value?.hide()
-  for (const state of [imageLoadStates, imageErrorStates]) {
-    for (const key of Object.keys(state)) if (!galleryItemsByKey.value.has(key)) delete state[key]
-  }
-  pruneJxlPreviewState(items)
-  syncVisibleDisplayImageSources()
 })
 
 watch([viewMode, tableDensity], () => hoverPreviewRef.value?.hide())
 
 watch(currentPreviewItem, item => {
   if (item) ensureJxlPreview(item)
-})
-
-watch(isAlwaysForceReload, () => {
-  cacheBustToken.value = Date.now()
-  invalidateJxlPreviewCache()
-  syncVisibleDisplayImageSources()
 })
 
 watch(userGridColumns, _ => {
@@ -1082,25 +925,6 @@ watch(searchTextURL, newVal => {
   onWatcherCleanup(() => clearTimeout(timer))
 })
 
-function onImageLoad(item: IGalleryItem) {
-  const id = item.key || ''
-  imageLoadStates[id] = true
-  if (getJxlPreviewSource(item)) {
-    updateDisplayImageSource(item)
-  }
-}
-
-function onImageError(item: IGalleryItem) {
-  const id = item.key || ''
-  imageLoadStates[id] = false
-  if (ensureJxlPreview(item)) {
-    return
-  }
-
-  imageErrorStates[id] = true
-  updateDisplayImageSource(item)
-}
-
 async function initConf() {
   loadingConfig = true
   try {
@@ -1125,177 +949,6 @@ const updateGalleryHandler = () => {
     return
   }
   void updateGallery()
-}
-
-function handleOutsideClick(event: Event) {
-  const target = event.target as Element
-  if (!target.closest('.custom-multiselect') && !target.closest('.sort-dropdown')) {
-    picBedDropdownOpen.value = false
-    sortDropdownOpen.value = false
-  }
-}
-
-function handleDetectShiftKey(event: KeyboardEvent) {
-  if (event.key === 'Shift') {
-    isShiftKeyPress.value = event.type === 'keydown'
-  }
-}
-
-const addCacheBustParam = (url: string | undefined) => withCacheBustParam(url, cacheBustToken.value)
-
-function formatFileName(name: string) {
-  return window.node.path.basename(name)
-}
-
-function getPreviewSource(item: ImgInfo) {
-  const itemKey = item.key || ''
-  const previewPath = getJxlPreviewSource(item)
-  if (previewPath && jxlPreviewCache[previewPath]) {
-    touchJxlPreviewCache(previewPath)
-  }
-
-  return getGalleryPreviewSource(
-    item,
-    jxlPreviewCache,
-    jxlPreviewLoading,
-    jxlPreviewErrors,
-    itemKey ? imageLoadStates[itemKey] : false,
-  )
-}
-
-function buildDisplayImageSrc(item: IGalleryItem) {
-  const fileIconSource = getGalleryFileIconSource(item)
-  if (fileIconSource) return fileIconSource
-
-  if (imageErrorStates[item.key || '']) return './errorLoading.png'
-  const src = getJxlPreviewSource(item) ? getPreviewSource(item) : item.src || item.galleryPath || item.imgUrl || ''
-  return isAlwaysForceReload.value ? addCacheBustParam(src) : src
-}
-
-function updateDisplayImageSource(item?: IGalleryItem) {
-  if (!item?.key) return
-  if (!galleryItemsByKey.value.has(item.key)) return
-  displayImageSources[item.key] = buildDisplayImageSrc(item)
-}
-
-function syncVisibleDisplayImageSources(indexes: number[] = visibleGalleryIndexes.value) {
-  const visible = new Set(indexes.map(index => filteredIds.value[index]))
-  for (const key of Object.keys(displayImageSources)) {
-    if (!visible.has(key)) delete displayImageSources[key]
-  }
-  for (const key of visible) updateDisplayImageSource(galleryItemsByKey.value.get(key))
-}
-
-function getActiveJxlPreviewSources(items: ImgInfo[] = loadedItems.value) {
-  const sources = new Set<string>()
-  items.forEach(item => {
-    const previewPath = getJxlPreviewSource(item)
-    if (previewPath) {
-      sources.add(previewPath)
-    }
-  })
-  return sources
-}
-
-function isJxlPreviewSourceActive(previewPath: string) {
-  return activeJxlPreviewSources.value.has(previewPath)
-}
-
-function touchJxlPreviewCache(previewPath: string) {
-  previewCache.touch(previewPath)
-}
-
-function deleteJxlPreviewCacheEntry(previewPath: string) {
-  previewCache.delete(previewPath)
-}
-
-function cacheJxlPreview(previewPath: string, previewSrc: string) {
-  previewCache.set(previewPath, previewSrc)
-}
-
-function invalidateJxlPreviewCache() {
-  jxlPreviewGeneration += 1
-  previewCache.clear()
-  Object.keys(jxlPreviewLoading).forEach(key => {
-    delete jxlPreviewLoading[key]
-  })
-  Object.keys(jxlPreviewErrors).forEach(key => {
-    delete jxlPreviewErrors[key]
-  })
-}
-
-function pruneJxlPreviewState(items: ImgInfo[] = loadedItems.value) {
-  const activeSources = getActiveJxlPreviewSources(items)
-  Object.keys(jxlPreviewCache).forEach(previewPath => {
-    if (!activeSources.has(previewPath)) {
-      deleteJxlPreviewCacheEntry(previewPath)
-    }
-  })
-  Object.keys(jxlPreviewLoading).forEach(previewPath => {
-    if (!activeSources.has(previewPath)) {
-      delete jxlPreviewLoading[previewPath]
-    }
-  })
-  Object.keys(jxlPreviewErrors).forEach(previewPath => {
-    if (!activeSources.has(previewPath)) {
-      delete jxlPreviewErrors[previewPath]
-    }
-  })
-}
-
-function handleVisibleIndexesChange(indexes: number[]) {
-  visibleGalleryIndexes.value = indexes
-  syncVisibleDisplayImageSources(visibleGalleryIndexes.value)
-}
-
-function ensureJxlPreview(item?: IGalleryItem): boolean {
-  if (!galleryActive.value) return false
-  const previewPath = getJxlPreviewSource(item)
-  if (!previewPath || jxlPreviewErrors[previewPath]) {
-    return false
-  }
-
-  if (jxlPreviewCache[previewPath]) {
-    updateDisplayImageSource(item)
-    return true
-  }
-
-  if (jxlPreviewLoading[previewPath]) {
-    return true
-  }
-
-  jxlPreviewLoading[previewPath] = true
-  const previewGeneration = jxlPreviewGeneration
-  const previewRequestSource = isAlwaysForceReload.value ? addCacheBustParam(previewPath) : previewPath
-  updateDisplayImageSource(item)
-  window.electron
-    .triggerRPC<string | undefined>(IRPCActionType.GALLERY_GET_JXL_PREVIEW, previewRequestSource, true)
-    .then(previewSrc => {
-      if (previewGeneration !== jxlPreviewGeneration || !isJxlPreviewSourceActive(previewPath)) {
-        return
-      }
-      if (previewSrc) {
-        cacheJxlPreview(previewPath, previewSrc)
-        delete jxlPreviewErrors[previewPath]
-      } else {
-        jxlPreviewErrors[previewPath] = true
-      }
-    })
-    .catch(() => {
-      if (previewGeneration !== jxlPreviewGeneration || !isJxlPreviewSourceActive(previewPath)) {
-        return
-      }
-      jxlPreviewErrors[previewPath] = true
-    })
-    .finally(() => {
-      if (previewGeneration !== jxlPreviewGeneration) {
-        return
-      }
-      delete jxlPreviewLoading[previewPath]
-      updateDisplayImageSource(item)
-    })
-
-  return true
 }
 
 const galleryQuery = computed<GalleryQuery>(() => {
@@ -1355,9 +1008,7 @@ async function loadGallerySnapshot() {
     if (!result || !Array.isArray(result.ids)) throw new Error('Missing gallery index')
     const slider = gallerySliderControl.value
     const anchor = slider.visible ? filteredIds.value[slider.index] : undefined
-    const visible = new Set(result.ids)
-    for (const id of Object.keys(choosedList)) if (!visible.has(id)) delete choosedList[id]
-    if (lastChoosed.value && !visible.has(lastChoosed.value)) lastChoosed.value = undefined
+    retainSelection(result.ids)
     if (slider.visible) {
       if (!result.ids.length) slider.visible = false
       else {
@@ -1368,8 +1019,7 @@ async function loadGallerySnapshot() {
     filteredIds.value = result.ids
     galleryTotal.value = result.total
     availableTags.value = result.tags
-    if (isAlwaysForceReload.value) cacheBustToken.value = Date.now()
-    invalidateJxlPreviewCache()
+    resetPreviews()
     resetGalleryWindow()
     nextTick(() => {
       if (!galleryDisposed && version === galleryRefreshVersion) virtualScrollerRef.value?.refresh()
@@ -1383,40 +1033,6 @@ async function loadGallerySnapshot() {
     }
     return false
   }
-}
-
-function handleChooseImage(val: boolean, index: number) {
-  const currentItem = filterList.value[index]
-  if (currentItem && currentItem.id) {
-    choosedList[currentItem.id] = val
-  }
-
-  if (val === true) {
-    const anchorIndex = lastChoosed.value ? filteredIds.value.indexOf(lastChoosed.value) : -1
-    if (anchorIndex >= 0 && isShiftKeyPress.value) {
-      const min = Math.min(anchorIndex, index)
-      const max = Math.max(anchorIndex, index)
-      for (let i = min + 1; i < max; i++) {
-        const id = filteredIds.value[i]
-        choosedList[id] = true
-      }
-      try {
-        delete choosedList[currentItem.id!]
-        choosedList[currentItem.id!] = val
-      } catch (e) {
-        console.error(e)
-      }
-    }
-    lastChoosed.value = currentItem.id
-  }
-}
-
-function clearChoosedList() {
-  isShiftKeyPress.value = false
-  Object.keys(choosedList).forEach(key => {
-    delete choosedList[key]
-  })
-  lastChoosed.value = undefined
 }
 
 function zoomImage(index: number) {
@@ -1469,20 +1085,6 @@ function providerName(item: IGalleryItem) {
   return providerNames.value.get(item.type ?? '') || item.type || ''
 }
 
-function formatCardDate(item: IGalleryItem) {
-  const date = fileDate(item)
-  return date === undefined ? '' : new Date(date).toLocaleDateString()
-}
-
-/** Once anything is selected, clicking a card toggles it instead of opening the preview. */
-function handleCardClick(item: IGalleryItem, index: number, event: MouseEvent) {
-  if (selectedCount.value > 0 || event.shiftKey || event.ctrlKey || event.metaKey) {
-    handleChooseImage(!choosedList[item.id || ''], index)
-    return
-  }
-  zoomImage(index)
-}
-
 function handleGalleryShortcut(event: KeyboardEvent) {
   if (!galleryActive.value || event.defaultPrevented || gallerySliderControl.value.visible) return
   const target = event.target as HTMLElement | null
@@ -1499,13 +1101,6 @@ function handleGalleryShortcut(event: KeyboardEvent) {
 
 function toggleSelectAll() {
   setAllSelected(!isAllSelected.value)
-}
-
-function setAllSelected(selected: boolean) {
-  for (const id of filteredIds.value) {
-    if (selected) choosedList[id] = true
-    else delete choosedList[id]
-  }
 }
 
 function toggleSortDirection() {
@@ -1552,31 +1147,22 @@ onDeactivated(() => {
   gallerySliderControl.value.visible = false
   hoverPreviewRef.value?.hide()
   hoverPreviewItem.value = undefined
-  invalidateJxlPreviewCache()
-  for (const state of [displayImageSources, imageLoadStates, imageErrorStates]) {
-    for (const key of Object.keys(state)) delete state[key]
-  }
+  clearPreviews()
 })
 
 let unsubscribe: (() => void) | undefined
 onBeforeMount(() => {
   unsubscribe = window.electron.ipcRendererOn(UPDATE_GALLERY, updateGalleryHandler)
   updateGallery()
-  document.addEventListener('keydown', handleDetectShiftKey)
-  document.addEventListener('keyup', handleDetectShiftKey)
   document.addEventListener('keydown', handleGalleryShortcut)
-  document.addEventListener('click', handleOutsideClick)
 })
 
 onBeforeUnmount(() => {
   galleryDisposed = true
   galleryRefreshVersion++
   galleryActive.value = false
-  invalidateJxlPreviewCache()
+  clearPreviews()
   unsubscribe?.()
-  document.removeEventListener('click', handleOutsideClick)
-  document.removeEventListener('keydown', handleDetectShiftKey)
-  document.removeEventListener('keyup', handleDetectShiftKey)
   document.removeEventListener('keydown', handleGalleryShortcut)
 })
 </script>

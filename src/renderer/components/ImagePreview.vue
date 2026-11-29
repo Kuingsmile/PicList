@@ -8,7 +8,7 @@
     leave-to="opacity-0"
   >
     <Dialog
-      class="fixed inset-0 z-1000 flex items-center justify-center outline-none"
+      class="fixed inset-0 z-(--z-preview) flex items-center justify-center outline-none"
       @click.stop
       @wheel="handleImageWheel"
       @keydown="handleKeydown"

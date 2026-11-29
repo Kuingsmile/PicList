@@ -5,7 +5,7 @@
       :id="tooltipId"
       ref="tooltipRef"
       role="tooltip"
-      class="group/tooltip fixed z-100000 w-max max-w-[min(320px,calc(100vw-16px))] animate-tooltip-appear rounded-[10px] border border-border bg-(--tooltip-surface) text-[12px] leading-[1.55] font-medium wrap-anywhere text-main shadow-[0_4px_12px_rgb(0_0_0/8%),0_12px_32px_rgb(0_0_0/12%)] backdrop-blur-[20px] backdrop-saturate-140 select-text [--tooltip-surface:color-mix(in_srgb,var(--color-surface-elevated)_96%,var(--color-accent))] no-drag-region motion-reduce:animate-none"
+      class="group/tooltip fixed z-(--z-tooltip) w-max max-w-[min(320px,calc(100vw-16px))] animate-tooltip-appear rounded-[10px] border border-border bg-(--tooltip-surface) text-[12px] leading-[1.55] font-medium wrap-anywhere text-main shadow-[0_4px_12px_rgb(0_0_0/8%),0_12px_32px_rgb(0_0_0/12%)] backdrop-blur-[20px] backdrop-saturate-140 select-text [--tooltip-surface:color-mix(in_srgb,var(--color-surface-elevated)_96%,var(--color-accent))] no-drag-region motion-reduce:animate-none"
       :data-placement="position.placement"
       :style="{
         left: `${position.left}px`,

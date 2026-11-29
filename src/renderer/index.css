@@ -59,6 +59,15 @@
   }
 
   :root {
+    --z-hover-preview: 80;
+    --z-titlebar: 100;
+    --z-dropdown: 200;
+    --z-preview: 300;
+    --z-dialog: 400;
+    --z-guide: 600;
+    --z-toast: 700;
+    --z-tooltip: 800;
+
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif;
     font-size: 14px;
     font-weight: 400;

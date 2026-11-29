@@ -200,7 +200,7 @@
           <div
             v-show="importMenuVisible"
             role="menu"
-            class="absolute bottom-[calc(100%+8px)] left-0 z-1000 min-w-[220px] overflow-auto rounded-xl border border-border bg-surface shadow-md"
+            class="absolute bottom-[calc(100%+8px)] left-0 z-(--z-dropdown) min-w-[220px] overflow-auto rounded-xl border border-border bg-surface shadow-md"
           >
             <div class="bg-bg-tertiary px-4 py-3 text-xs font-semibold tracking-wider text-main uppercase">
               {{ t('pages.manage.login.importFrom') }}

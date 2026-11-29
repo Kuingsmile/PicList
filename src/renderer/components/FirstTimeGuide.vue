@@ -1,17 +1,17 @@
 <template>
   <TransitionRoot appear :show="isVisible" as="template">
-    <div class="pointer-events-auto fixed inset-0 z-9999">
+    <div class="pointer-events-auto fixed inset-0 z-(--z-guide)">
       <div class="absolute inset-0 bg-black/15 transition-all duration-300 ease-apple" @click="handleClose" />
 
       <div
         v-if="spotlightRect"
-        class="pointer-events-none absolute z-10000 rounded-xl border-2 border-dashed border-accent shadow-sm transition-all duration-300 ease-apple"
+        class="pointer-events-none absolute z-1 rounded-xl border-2 border-dashed border-accent shadow-sm transition-all duration-300 ease-apple"
         :style="spotlightStyle"
       />
 
       <!-- Guide Card -->
       <div
-        class="absolute z-10001 max-h-[80vh] w-[420px] max-w-[90vw] overflow-auto rounded-lg border border-border bg-bg-tertiary shadow-2xl transition-all duration-300 ease-apple max-sm:w-[calc(100vw-32px)]"
+        class="absolute z-2 max-h-[80vh] w-[420px] max-w-[90vw] overflow-auto rounded-lg border border-border bg-bg-tertiary shadow-2xl transition-all duration-300 ease-apple max-sm:w-[calc(100vw-32px)]"
         :style="cardStyle"
       >
         <div class="flex items-center justify-between border-b border-b-border px-4 py-3">

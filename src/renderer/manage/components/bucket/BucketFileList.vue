@@ -56,7 +56,7 @@
     >
       <template #actions="{ item, index, tabindex }">
         <button
-          v-if="!item.isDir && isShowRenameFileIcon"
+          v-if="!item.isDir && capabilities.canRename"
           v-tooltip="t('pages.manage.bucket.renameFile')"
           type="button"
           :tabindex
@@ -106,7 +106,7 @@
                 {{ t(`pages.manage.bucket.linkFormat.${format}`) }}
               </button>
               <button
-                v-if="isShowPresignedUrl"
+                v-if="capabilities.supportsPresignedUrl"
                 type="button"
                 :tabindex
                 role="menuitem"
@@ -161,7 +161,11 @@
               <!-- S3 PreSign Image -->
               <ImagePreSign
                 v-if="
-                  isShowThumbnail && !item.isDir && item.isImage && currentPicBedName === 's3plist' && isUsePreSignedUrl
+                  isShowThumbnail &&
+                  !item.isDir &&
+                  item.isImage &&
+                  capabilities.thumbnailStrategy === 's3' &&
+                  isUsePreSignedUrl
                 "
                 :is-show-thumbnail="isShowThumbnail"
                 :item
@@ -172,7 +176,12 @@
               />
 
               <!-- Public Image Preview -->
-              <template v-else-if="!item.isDir && !['webdavplist', 'sftp', 'local'].includes(currentPicBedName)">
+              <template
+                v-else-if="
+                  !item.isDir &&
+                  (capabilities.thumbnailStrategy === 'public' || capabilities.thumbnailStrategy === 's3')
+                "
+              >
                 <img
                   v-if="isShowThumbnail && item.isImage"
                   :referrerpolicy="getPreviewReferrerPolicy(item.url)"
@@ -197,7 +206,9 @@
 
               <!-- WebDAV Image -->
               <ImageWebdav
-                v-else-if="isShowThumbnail && !item.isDir && currentPicBedName === 'webdavplist' && item.isImage"
+                v-else-if="
+                  isShowThumbnail && !item.isDir && capabilities.thumbnailStrategy === 'webdav' && item.isImage
+                "
                 :is-show-thumbnail="isShowThumbnail"
                 :item
                 :config="getWebdavConfig()"
@@ -207,7 +218,7 @@
 
               <!-- Local Image -->
               <ImageLocal
-                v-else-if="isShowThumbnail && !item.isDir && currentPicBedName === 'local' && item.isImage"
+                v-else-if="isShowThumbnail && !item.isDir && capabilities.thumbnailStrategy === 'local' && item.isImage"
                 :is-show-thumbnail="isShowThumbnail"
                 :item
                 :local-path="item.key"
@@ -272,7 +283,7 @@
             >
               <div class="flex gap-0.5 rounded-lg bg-bg-secondary/90 p-0.5 shadow-sm backdrop-blur-sm">
                 <button
-                  v-if="!item.isDir && isShowRenameFileIcon"
+                  v-if="!item.isDir && capabilities.canRename"
                   v-tooltip="t('pages.manage.bucket.renameFile')"
                   type="button"
                   :class="cardActionClass"
@@ -321,7 +332,7 @@
                         {{ t(`pages.manage.bucket.linkFormat.${format}`) }}
                       </button>
                       <button
-                        v-if="isShowPresignedUrl"
+                        v-if="capabilities.supportsPresignedUrl"
                         type="button"
                         role="menuitem"
                         :class="copyMenuItemClass"
@@ -443,6 +454,7 @@ import { linkFormatList } from '@/manage/utils/linkFormat'
 import { ThumbnailCache } from '@/manage/utils/thumbnailCache'
 import { appendThumbnailSuffix } from '@/manage/utils/thumbnailUrl'
 import { type FileColumn, fileDate, formatCollectionDate, formatCollectionSize } from '@/utils/fileCollection'
+import { getProviderCapabilities } from '#/providerCapabilities'
 
 const props = defineProps<{
   configMap: Record<string, any>
@@ -513,7 +525,7 @@ const contextActions = computed(() => {
   if (!item) return []
   return [
     { label: t('common.fileTable.open'), run: () => emit('open', item) },
-    ...(!item.isDir && isShowRenameFileIcon.value
+    ...(!item.isDir && capabilities.value.canRename
       ? [{ label: t('pages.manage.bucket.renameFile'), run: () => emit('rename', item) }]
       : []),
     {
@@ -618,13 +630,16 @@ function fileExtension(fileName = '') {
 }
 
 // Close the copy menu when clicking anywhere outside it or its trigger.
-useEventListener(document, 'pointerdown', event => {
-  if (copyDropdownIndex.value < 0) return
-  const target = event.target as Element | null
-  if (target?.closest('[data-copy-menu]') || target?.closest(`[data-dropdown-index="${copyDropdownIndex.value}"]`))
-    return
-  copyDropdownIndex.value = -1
-})
+useEventListener(
+  () => (copyDropdownIndex.value >= 0 ? document : null),
+  'pointerdown',
+  event => {
+    const target = event.target as Element | null
+    if (target?.closest('[data-copy-menu]') || target?.closest(`[data-dropdown-index="${copyDropdownIndex.value}"]`))
+      return
+    copyDropdownIndex.value = -1
+  },
+)
 
 const currentPicBedName = computed<string>(() => manageStore.config.picBed[configMap.value.alias].picBedName)
 
@@ -632,19 +647,13 @@ const virtualScrollerRef = useTemplateRef('virtualScrollerRef')
 
 const bucketContainerRef = useTemplateRef('bucketContainerRef')
 
-const isShowRenameFileIcon = computed(() =>
-  ['tcyun', 'aliyun', 'qiniu', 'upyun', 's3plist', 'webdavplist', 'local', 'sftp'].includes(currentPicBedName.value),
-)
+const capabilities = computed(() => getProviderCapabilities(currentPicBedName.value))
 
 const isShowThumbnail = computed(() => manageStore.config.settings.isShowThumbnail ?? false)
 
 const thumbnailSuffix = computed(() => manageStore.config.settings.thumbnailSuffix ?? '')
 
 const isUsePreSignedUrl = computed(() => manageStore.config.settings.isUsePreSignedUrl ?? false)
-
-const isShowPresignedUrl = computed(() =>
-  ['aliyun', 'github', 'qiniu', 's3plist', 'tcyun', 'webdavplist'].includes(currentPicBedName.value),
-)
 
 function getThumbnailUrl(url: string) {
   return appendThumbnailSuffix(url, thumbnailSuffix.value)
@@ -715,7 +724,7 @@ function getDropdownStyle(index: number) {
     left: left + 'px',
     top: top + 'px',
     maxHeight: '240px',
-    zIndex: 9999,
+    zIndex: 'var(--z-dropdown)',
     minWidth: '100px',
     maxWidth: '200px',
   }

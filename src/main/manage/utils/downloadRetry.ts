@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import { getProviderCapabilities } from '#/providerCapabilities'
 import { checkpointSource } from '~/services/taskCheckpoint'
 
 import { resolveDownloadPath } from './downloadFile'
@@ -10,7 +11,7 @@ export const retryDownloadId = Symbol('retryDownloadId')
 const runtimeUrls = new WeakMap<IDownloadTask, { customUrl?: string; sourceUrl?: string }>()
 
 export function rememberDownload(task: IDownloadTask, config: IStringKeyMap, item: IStringKeyMap) {
-  const customUrl = ['github', 'qiniu', 'upyun'].includes(config.provider) ? item.customUrl : undefined
+  const customUrl = getProviderCapabilities(config.provider).retryUrl === 'custom' ? item.customUrl : undefined
   let sourceUrl: string | undefined
   if (config.provider === 'smms') sourceUrl = item.downloadUrl
   else if (config.provider === 'imgur' || (config.provider === 'github' && !item.githubPrivate))
@@ -37,8 +38,9 @@ export function downloadRetryParams(task: IDownloadTask) {
     const urls = runtimeUrls.get(task)
     const customUrl = urls?.customUrl ?? task.retryCustomUrl ?? branch
     const sourceUrl = urls?.sourceUrl ?? task.retrySourceUrl
-    if (['qiniu', 'upyun', 'github'].includes(task.provider) && !customUrl) return
-    if (['imgur', 'smms'].includes(task.provider) && !sourceUrl) return
+    const { retryUrl } = getProviderCapabilities(task.provider)
+    if (retryUrl === 'custom' && !customUrl) return
+    if (retryUrl === 'source' && !sourceUrl) return
     return {
       downloadPath: root,
       downloadConflictPolicy: task.downloadConflictPolicy ?? 'rename',

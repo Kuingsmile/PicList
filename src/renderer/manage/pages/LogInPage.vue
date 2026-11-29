@@ -494,15 +494,14 @@ import { osGlobal } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import ProviderPickerGrid from '@/manage/components/ProviderPickerGrid.vue'
 import ManageEditPage from '@/manage/pages/ManageEditPage.vue'
+import { importUploaderAccounts } from '@/manage/services/accountMigration'
 import { getConfig, removeConfig, saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { formObjToTableData } from '@/manage/utils/filePresentation'
-import { getConfig as getPicListConfig } from '@/services/configService'
 import { configPaths } from '@/utils/configPaths'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { formatEndpoint } from '#/utils/url'
 
 interface IConfigEntry {
   alias: string
@@ -549,26 +548,10 @@ const accountOrder = ref<string[]>([])
 const draftOrder = ref<string[] | null>(null)
 const draggingAlias = ref('')
 const reorderAnnouncement = ref('')
-const importedNewConfig: IStringKeyMap = {}
 let recentTimer: ReturnType<typeof setTimeout> | undefined
 let dropped = false
 
 const ACCOUNT_ORDER_KEY = 'settings.accountOrder'
-
-const PB_LIST = [
-  'aliyun',
-  'aws-s3',
-  'aws-s3-plist',
-  'github',
-  'imgur',
-  'local',
-  'qiniu',
-  'sftpplist',
-  'smms',
-  'tcyun',
-  'upyun',
-  'webdavplist',
-] as const
 
 const providers = computed(() =>
   Object.entries(supportedPicBedList.value).map(([key, item]: [string, any]) => ({
@@ -934,29 +917,7 @@ const refreshConfigs = async () => {
 
 async function getCurrentConfigList() {
   await manageStore.refreshConfig()
-  const configList = (await getPicListConfig<any>('uploader')) ?? {}
-
-  const filteredConfigList = PB_LIST.flatMap(pb => {
-    const config = configList[pb]
-    return config?.configList?.length ? config.configList.map((item: any) => ({ ...item, type: pb })) : []
-  })
-
-  const autoImport = (await getPicListConfig<boolean>('settings.autoImport')) || false
-  if (autoImport) {
-    const autoImportPicBed = initArray(
-      (await getPicListConfig<string | string[]>('settings.autoImportPicBed')) || '',
-      [],
-    )
-    await Promise.all(filteredConfigList.flatMap(config => transUpToManage(config, config.type, autoImportPicBed)))
-    if (Object.keys(importedNewConfig).length > 0) {
-      const oldConfig = await getConfig<any>('picBed')
-      // Automatic import only fills missing aliases; saved manager records take precedence.
-      const newConfig = { ...importedNewConfig, ...oldConfig }
-      if (!(await saveConfig('picBed', newConfig))) return
-      await manageStore.refreshConfig()
-    }
-  }
-
+  if (await importUploaderAccounts(manageStore.config.picBed ?? {})) await manageStore.refreshConfig()
   await getAllConfigAliasArray()
 }
 
@@ -964,257 +925,6 @@ async function goConfigPage() {
   const lang = (await getConfig(configPaths.settings.language)) || II18nLanguage.ZH_CN
   const url = `https://piclist.cn/${lang === II18nLanguage.EN ? 'en/' : ''}manage#configuration-page`
   window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
-}
-
-function isImported(alias: string) {
-  return Object.hasOwn(manageStore.config.picBed ?? {}, alias)
-}
-
-function initArray(arrayT: string | string[], defaultValue: string[]) {
-  if (!Array.isArray(arrayT)) {
-    arrayT = arrayT ? [arrayT] : defaultValue
-  }
-  return arrayT
-}
-
-function getPicBedAlias(name: string) {
-  const mapping: Record<string, string> = {
-    webdavplist: 'webdav',
-    sftpplist: 'sftp',
-    'aws-s3': 's3plist',
-    'aws-s3-plist': 's3plist',
-  }
-  return mapping[name] || name
-}
-
-async function transUpToManage(config: IUploaderConfigListItem, picBedName: string, autoImportPicBed: string[]) {
-  const alias = `${getPicBedAlias(picBedName)}-${config._configName ?? 'Default'}-imp`
-  if (!autoImportPicBed.includes(picBedName) || isImported(alias)) return
-  const commonConfig = {
-    alias,
-    picBedName,
-    paging: true,
-  }
-  const resultMap: IStringKeyMap = {}
-  switch (picBedName) {
-    case 'smms':
-      if (!config.token) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        token: config.token,
-      })
-      break
-    case 'aliyun':
-      if (!config.accessKeyId || !config.accessKeySecret) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        accessKeyId: config.accessKeyId,
-        accessKeySecret: config.accessKeySecret,
-        bucketName: '',
-        baseDir: '/',
-        itemsPerPage: 50,
-        isAutoCustomUrl: !config.customUrl,
-        transformedConfig: JSON.stringify(
-          config.customUrl
-            ? {
-                [config.bucket]: {
-                  customUrl: config.customUrl,
-                },
-              }
-            : {},
-        ),
-      })
-      break
-    case 'qiniu':
-      if (!config.accessKey || !config.secretKey) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        accessKey: config.accessKey,
-        secretKey: config.secretKey,
-        bucketName: '',
-        baseDir: '/',
-        isAutoCustomUrl: false,
-        transformedConfig: JSON.stringify({ [config.bucket]: { customUrl: config.url } }),
-        itemsPerPage: 50,
-      })
-      break
-    case 'tcyun':
-      if (!config.secretId || !config.secretKey || config.version === 'v4') return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        secretId: config.secretId,
-        secretKey: config.secretKey,
-        bucketName: '',
-        baseDir: '/',
-        appId: config.appId,
-        isAutoCustomUrl: !config.customUrl,
-        transformedConfig: JSON.stringify(
-          config.customUrl
-            ? {
-                [config.bucket]: {
-                  customUrl: config.customUrl,
-                },
-              }
-            : {},
-        ),
-        itemsPerPage: 50,
-      })
-      break
-    case 'github':
-      if (!config.token) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        token: config.token,
-        githubUsername: config.repo.split('/')[0],
-        customUrl: '',
-        proxy: '',
-        itemsPerPage: 50,
-      })
-      break
-    case 'upyun':
-      if (!config.operator || !config.password) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        operator: config.operator,
-        password: config.password,
-        bucketName: config.bucket,
-        antiLeechToken: config.antiLeechToken,
-        expireTime: config.expireTime,
-        baseDir: '/',
-        customUrl: config.url,
-        transformedConfig: JSON.stringify({
-          [config.bucket]: {
-            customUrl: config.url,
-            baseDir: '/',
-            area: '',
-            operator: config.operator,
-            password: config.password,
-          },
-        }),
-        itemsPerPage: 50,
-      })
-      break
-    case 'webdavplist':
-      if (!config.host) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        endpoint: formatEndpoint(config.host, config.sslEnabled),
-        username: config.username,
-        password: config.password,
-        bucketName: 'webdav',
-        baseDir: config.path || '/',
-        webPath: config.webpath || '',
-        customUrl: config.customUrl || '',
-        sslEnabled: !!config.sslEnabled,
-        authType: config.authType || 'basic',
-        proxy: '',
-        transformedConfig: JSON.stringify({
-          webdav: {
-            operator: '',
-            password: config.password,
-            baseDir: config.path || '/',
-            customUrl: config.customUrl || '',
-            area: '',
-          },
-        }),
-      })
-      delete resultMap.paging
-      break
-    case 'local':
-      if (!config.path) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        baseDir: config.path,
-        webPath: config.webpath || '',
-        customUrl: config.customUrl || '',
-        transformedConfig: JSON.stringify({
-          local: {
-            customUrl: config.customUrl || '',
-            baseDir: config.path,
-            webPath: config.webpath || '',
-          },
-        }),
-      })
-      delete resultMap.paging
-      break
-    case 'sftpplist':
-      if (!config.host) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        picBedName: 'sftp',
-        host: config.host,
-        port: config.port || 22,
-        username: config.username,
-        password: config.password,
-        privateKey: config.privateKey,
-        passphrase: config.passphrase,
-        baseDir: config.uploadPath || '/',
-        webPath: config.webPath || '',
-        customUrl: config.customUrl || '',
-        fileMode: config.fileMode || '0664',
-        dirMode: config.dirMode || '0775',
-        transformedConfig: JSON.stringify({
-          sftp: {
-            host: config.host,
-            port: config.port || 22,
-            username: config.username,
-            password: config.password,
-            privateKey: config.privateKey,
-            passphrase: config.passphrase,
-            baseDir: config.uploadPath || '/',
-            webPath: config.webPath || '',
-            customUrl: config.customUrl || '',
-            fileMode: config.fileMode || '0664',
-            dirMode: config.dirMode || '0775',
-          },
-        }),
-      })
-      delete resultMap.paging
-      break
-    case 'aws-s3':
-    case 'aws-s3-plist':
-      if (!config.accessKeyID || !config.secretAccessKey) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        picBedName: 's3plist',
-        accessKeyId: config.accessKeyID,
-        secretAccessKey: config.secretAccessKey,
-        endpoint: config.endpoint || '',
-        region: config.region || '',
-        customUrl: config.urlPrefix || '',
-        bucketName: '',
-        baseDir: '/',
-        itemsPerPage: 50,
-        proxy: '',
-        sslEnabled: config.endpoint ? config.endpoint.startsWith('https') : false,
-        aclForUpload: config.acl || 'auto',
-        s3ForcePathStyle: config.pathStyleAccess,
-        dogeCloudSupport: false,
-        transformedConfig: JSON.stringify(
-          config.urlPrefix
-            ? {
-                [config.bucketName]: {
-                  customUrl: config.urlPrefix,
-                },
-              }
-            : {},
-        ),
-      })
-      break
-    case 'imgur':
-      if (!config.username || !config.accessToken) return
-      Object.assign(resultMap, {
-        ...commonConfig,
-        imgurUserName: config.username,
-        accessToken: config.accessToken,
-        proxy: '',
-      })
-      delete resultMap.paging
-      break
-    default:
-      return
-  }
-  importedNewConfig[alias] = resultMap
 }
 
 onMounted(async () => {

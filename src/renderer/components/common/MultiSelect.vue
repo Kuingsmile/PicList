@@ -7,7 +7,7 @@
     <span v-if="required" class="text-danger" aria-hidden="true">*</span>
     <HelpTooltip v-if="tips" :content="tips" />
   </div>
-  <div ref="dropdownRef" class="custom-multiselect relative">
+  <div class="custom-multiselect relative">
     <button
       ref="triggerRef"
       v-bind="$attrs"
@@ -15,7 +15,7 @@
       :disabled="disabled || allList.length === 0"
       :aria-label="title || zeroPlaceholder"
       :aria-expanded="dropDownOpen"
-      :aria-controls="optionsId"
+      :aria-controls="dropDownOpen ? optionsId : undefined"
       class="flex min-h-[28px] w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border-secondary px-2 py-1.5 text-sm leading-[1.4] text-main transition-all duration-fast ease-apple hover:border-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus:[.active]:border-accent-hover focus:[.active]:shadow-sm"
       :class="[triggerClass, { active: dropDownOpen }]"
       @click="toggleDropdown()"
@@ -29,39 +29,40 @@
       >
       <ChevronDownIcon :size="16" class="shrink-0" aria-hidden="true" />
     </button>
-    <div
-      v-show="dropDownOpen"
-      :id="optionsId"
-      ref="optionsRef"
-      role="group"
-      :aria-label="title || zeroPlaceholder"
-      class="fixed z-10000 max-h-[150px] overflow-y-auto overscroll-contain rounded-md border border-border-secondary bg-bg-tertiary px-2 py-1.5 text-main shadow-lg"
-      @keydown="handleOptionsKeydown"
-    >
-      <label
-        v-for="item in allList"
-        :key="item.type"
-        class="flex min-h-[unset] cursor-pointer items-center justify-between px-2 py-1 text-sm leading-[1.4] transition-all duration-fast ease-apple hover:bg-accent/50"
+    <Teleport v-if="dropDownOpen" :to="teleportTarget">
+      <div
+        :id="optionsId"
+        ref="optionsRef"
+        role="group"
+        :aria-label="title || zeroPlaceholder"
+        class="fixed z-(--z-dropdown) max-h-[150px] overflow-y-auto overscroll-contain rounded-md border border-border-secondary bg-bg-tertiary px-2 py-1.5 text-main shadow-lg"
+        @keydown="handleOptionsKeydown"
       >
-        <input
-          v-model="choosed"
-          type="checkbox"
-          :disabled
-          :value="item.type"
-          data-dropdown-item
-          tabindex="-1"
-          class="m-0 mr-2 shrink-0 accent-accent"
-          @change="emit('change', $event)"
-        />
-        <span class="min-w-0 flex-1 wrap-break-word">{{ item.name }}</span>
-      </label>
-    </div>
+        <label
+          v-for="item in allList"
+          :key="item.type"
+          class="flex min-h-[unset] cursor-pointer items-center justify-between px-2 py-1 text-sm leading-[1.4] transition-all duration-fast ease-apple hover:bg-accent/50"
+        >
+          <input
+            v-model="choosed"
+            type="checkbox"
+            :disabled
+            :value="item.type"
+            data-dropdown-item
+            tabindex="-1"
+            class="m-0 mr-2 shrink-0 accent-accent"
+            @change="emit('change', $event)"
+          />
+          <span class="min-w-0 flex-1 wrap-break-word">{{ item.name }}</span>
+        </label>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ChevronDownIcon } from '@lucide/vue'
-import { type Component, onMounted, useId } from 'vue'
+import { type Component, onMounted, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
@@ -77,15 +78,11 @@ const choosed = defineModel<string[] | undefined>('choosed', { default: undefine
 const { t } = useI18n()
 defineOptions({ inheritAttrs: false })
 const optionsId = `multi-select-${useId()}-options`
-const {
-  dropdownRef,
-  triggerRef,
-  optionsRef,
-  dropDownOpen,
-  toggleDropdown,
-  handleTriggerKeydown,
-  handleOptionsKeydown,
-} = useDropdown({ minWidth: 200, maxHeight: 150 })
+const { teleportTarget, dropDownOpen, toggleDropdown, closeDropdown, handleTriggerKeydown, handleOptionsKeydown } =
+  useDropdown({
+    minWidth: 200,
+    maxHeight: 150,
+  })
 
 const {
   tight = true,
@@ -110,6 +107,13 @@ const {
   tips?: string
   triggerClass?: string | Record<string, boolean> | (string | Record<string, boolean>)[]
 }>()
+
+watch(
+  () => disabled || allList.length === 0,
+  unavailable => {
+    if (unavailable) closeDropdown()
+  },
+)
 
 onMounted(() => {
   if (!Array.isArray(choosed.value)) {

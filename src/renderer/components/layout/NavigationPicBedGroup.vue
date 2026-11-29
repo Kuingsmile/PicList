@@ -18,7 +18,7 @@
         leave-to-class="opacity-0"
       >
         <MenuItems
-          class="fixed z-100 flex w-[220px] flex-col overflow-hidden rounded-xl border border-border bg-bg-tertiary text-main shadow-xl focus:outline-none"
+          class="fixed z-(--z-dropdown) flex w-[220px] flex-col overflow-hidden rounded-xl border border-border bg-bg-tertiary text-main shadow-xl focus:outline-none"
           :style="flyoutStyle"
         >
           <div class="shrink-0 border-b border-border-secondary px-3 py-2 text-xs font-semibold text-tertiary">

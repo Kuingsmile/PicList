@@ -1,8 +1,9 @@
-import { onClickOutside, useEventListener } from '@vueuse/core'
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick, ref, shallowRef, useTemplateRef } from 'vue'
+
+import { usePopupListeners } from './usePopupListeners'
 
 export function useDropdown({ minWidth = 160, maxHeight = 200 } = {}) {
-  const dropdownRef = useTemplateRef<HTMLElement>('dropdownRef')
+  const teleportTarget = shallowRef<HTMLElement | string>('body')
   const triggerRef = useTemplateRef<HTMLButtonElement>('triggerRef')
   const optionsRef = useTemplateRef<HTMLElement>('optionsRef')
   const dropDownOpen = ref(false)
@@ -39,7 +40,10 @@ export function useDropdown({ minWidth = 160, maxHeight = 200 } = {}) {
   }
 
   async function openDropdown(position?: 'first' | 'last') {
-    if (triggerRef.value?.disabled) return
+    const trigger = triggerRef.value
+    if (!trigger || trigger.disabled) return
+    // Keep a modal's controls inside its focus trap and outside its scrolling content.
+    teleportTarget.value = trigger.closest<HTMLElement>('[data-dropdown-portal]') ?? 'body'
     dropDownOpen.value = true
     await nextTick()
     if (!dropDownOpen.value) return
@@ -105,12 +109,10 @@ export function useDropdown({ minWidth = 160, maxHeight = 200 } = {}) {
     }
   }
 
-  onClickOutside(dropdownRef, () => closeDropdown())
-  useEventListener(window, 'resize', updatePosition)
-  useEventListener(document, 'scroll', updatePosition, { capture: true, passive: true })
+  usePopupListeners(dropDownOpen, triggerRef, optionsRef, closeDropdown, updatePosition)
 
   return {
-    dropdownRef,
+    teleportTarget,
     triggerRef,
     optionsRef,
     dropDownOpen,

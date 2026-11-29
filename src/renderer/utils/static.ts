@@ -2,26 +2,7 @@ export const RELEASE_URL = 'https://api.github.com/repos/Kuingsmile/PicList/rele
 export const RELEASE_URL_BACKUP = 'https://release.piclist.cn'
 export const GITHUB_URL = 'https://github.com/Kuingsmile/PicList'
 
-export const picBedsCanbeDeleted = [
-  'aliyun',
-  'alist',
-  'alistplist',
-  'aws-s3',
-  'aws-s3-plist',
-  'dogecloud',
-  'github',
-  'huaweicloud-uploader',
-  'imgur',
-  'local',
-  'lskyplist',
-  'piclist',
-  'qiniu',
-  'sftpplist',
-  'smms',
-  'tcyun',
-  'upyun',
-  'webdavplist',
-]
+export { picBedsCanbeDeleted } from '#/providerCapabilities'
 
 export const picBedManualUrlList: IStringKeyMap = {
   zh_cn: {

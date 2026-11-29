@@ -12,6 +12,7 @@ import { compareFileValues, type FileColumn, fileDate } from '@/utils/fileCollec
 import { IRPCActionType } from '#/constants/rpcActions'
 import { type DeleteResult, removeDeletedEntries } from '#/deletion'
 import type { ListingRequest, ListingResult } from '#/listing'
+import { getProviderCapabilities } from '#/providerCapabilities'
 import { getRawData } from '#/utils/rawData'
 const CACHE_TTL_MS = 5 * 60 * 1000
 
@@ -74,7 +75,11 @@ export function useBucketListing({
 
   const currentSortType = ref<ISortTypeList>('name')
 
-  const paging = computed(() => manageStore.config.picBed[configMap.value.alias].paging)
+  const paging = computed(
+    () =>
+      getProviderCapabilities(currentPicBedName.value).supportsPaging &&
+      manageStore.config.picBed[configMap.value.alias].paging,
+  )
 
   const itemsPerPage = computed(() => manageStore.config.picBed[configMap.value.alias].itemsPerPage)
 

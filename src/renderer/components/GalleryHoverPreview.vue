@@ -3,7 +3,7 @@
     <div
       v-if="visible"
       :id
-      class="fixed z-1000 box-border flex flex-col gap-[8px] rounded-md border border-border bg-bg-tertiary p-[8px] text-main shadow-lg"
+      class="fixed z-(--z-hover-preview) box-border flex flex-col gap-[8px] rounded-md border border-border bg-bg-tertiary p-[8px] text-main shadow-lg"
       role="tooltip"
       :style="position"
       @mouseenter="cancelHide"

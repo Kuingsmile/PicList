@@ -15,14 +15,14 @@
     <!-- Deep paths keep the root and the last two folders in view; the rest wait behind "…". -->
     <template v-if="hiddenCrumbs.length">
       <ChevronRightIcon :size="14" class="shrink-0 text-tertiary" aria-hidden="true" />
-      <div ref="dropdownRef" class="shrink-0">
+      <div class="shrink-0">
         <button
           ref="triggerRef"
           v-tooltip="moreLabel"
           type="button"
           aria-haspopup="menu"
           :aria-expanded="dropDownOpen"
-          :aria-controls="menuId"
+          :aria-controls="dropDownOpen ? menuId : undefined"
           :aria-label="moreLabel"
           :class="[crumbClass(false), 'px-1.5!', { 'bg-accent/10 text-main': dropDownOpen }]"
           @click="toggleDropdown()"
@@ -30,30 +30,31 @@
         >
           <EllipsisIcon :size="16" aria-hidden="true" />
         </button>
-        <div
-          v-show="dropDownOpen"
-          :id="menuId"
-          ref="optionsRef"
-          role="menu"
-          :aria-label="moreLabel"
-          class="fixed z-10000 overflow-y-auto overscroll-contain rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg"
-          @keydown="handleOptionsKeydown"
-        >
-          <button
-            v-for="segment in hiddenCrumbs"
-            :key="segment.index"
-            type="button"
-            role="menuitem"
-            data-dropdown-item
-            tabindex="-1"
-            class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus:outline-none"
-            :title="segment.name"
-            @click="navigateHidden(segment.index)"
+        <Teleport v-if="dropDownOpen" :to="teleportTarget">
+          <div
+            :id="menuId"
+            ref="optionsRef"
+            role="menu"
+            :aria-label="moreLabel"
+            class="fixed z-(--z-dropdown) overflow-y-auto overscroll-contain rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg"
+            @keydown="handleOptionsKeydown"
           >
-            <FolderIcon :size="15" class="shrink-0 text-secondary" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{{ segment.name }}</span>
-          </button>
-        </div>
+            <button
+              v-for="segment in hiddenCrumbs"
+              :key="segment.index"
+              type="button"
+              role="menuitem"
+              data-dropdown-item
+              tabindex="-1"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus:outline-none"
+              :title="segment.name"
+              @click="navigateHidden(segment.index)"
+            >
+              <FolderIcon :size="15" class="shrink-0 text-secondary" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate">{{ segment.name }}</span>
+            </button>
+          </div>
+        </Teleport>
       </div>
     </template>
 
@@ -108,10 +109,11 @@ const menuId = useId()
 
 const nav = useTemplateRef('nav')
 
-const { dropDownOpen, toggleDropdown, closeDropdown, handleTriggerKeydown, handleOptionsKeydown } = useDropdown({
-  minWidth: 220,
-  maxHeight: 320,
-})
+const { teleportTarget, dropDownOpen, toggleDropdown, closeDropdown, handleTriggerKeydown, handleOptionsKeydown } =
+  useDropdown({
+    minWidth: 220,
+    maxHeight: 320,
+  })
 
 const collapsed = computed(() => segments.length > MAX_VISIBLE)
 

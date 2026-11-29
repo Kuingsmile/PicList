@@ -1,9 +1,10 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { getConfig, saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { IRPCActionType } from '#/constants/rpcActions'
+import { getProviderCapabilities } from '#/providerCapabilities'
 interface BucketDomainOptions extends Pick<BucketLocation, 'configMap' | 'currentPicBedName'>, BucketViewLifecycle {}
 export function useBucketDomains({ configMap, currentPicBedName, getGeneration, isDisposed }: BucketDomainOptions) {
   const manageStore = useManageStore()
@@ -11,8 +12,22 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
 
   const currentCustomDomain = ref('')
 
+  const domainMode = computed(() => getProviderCapabilities(currentPicBedName.value).domainMode)
+  const editable = computed(() => domainMode.value === 'automatic' || domainMode.value === 'manual')
+  const autoDomain = computed(() => manageStore.config.picBed[configMap.value.alias].isAutoCustomUrl ?? true)
+  const domainControl = computed(() => {
+    if (
+      (domainMode.value === 'automatic' || domainMode.value === 'branch') &&
+      customDomainList.value.length > 1 &&
+      autoDomain.value
+    )
+      return 'select'
+    if (editable.value) return 'input'
+    return currentCustomDomain.value ? 'text' : 'none'
+  })
+
   async function handleChangeCustomUrl(generation = getGeneration()) {
-    if (['aliyun', 'tcyun', 'qiniu', 's3plist', 'webdavplist', 'local', 'sftp'].includes(currentPicBedName.value)) {
+    if (editable.value) {
       const currentConfigs = await getConfig<any>('picBed')
       if (isDisposed() || generation !== getGeneration()) return
       const currentConfig = currentConfigs[configMap.value.alias]
@@ -32,10 +47,9 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
 
   async function initCustomDomainList(generation = getGeneration()) {
     if (
-      (['aliyun', 'tcyun', 'qiniu'].includes(currentPicBedName.value) &&
-        (manageStore.config.picBed[configMap.value.alias].isAutoCustomUrl === undefined ||
-          manageStore.config.picBed[configMap.value.alias].isAutoCustomUrl === true)) ||
-      ['github', 'smms', 'upyun', 'imgur'].includes(currentPicBedName.value)
+      (domainMode.value === 'automatic' && autoDomain.value) ||
+      domainMode.value === 'branch' ||
+      domainMode.value === 'fixed'
     ) {
       const param = {
         bucketName: configMap.value.bucketName,
@@ -83,7 +97,7 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
         ]
         currentCustomDomain.value = defaultUrl
       }
-    } else if (['aliyun', 'tcyun', 'qiniu'].includes(currentPicBedName.value)) {
+    } else if (domainMode.value === 'automatic') {
       const currentConfigs = await getConfig<any>('picBed')
       if (isDisposed() || generation !== getGeneration()) return
       const currentConfig = currentConfigs[configMap.value.alias]
@@ -163,5 +177,5 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
       await handleChangeCustomUrl()
     }
   }
-  return { customDomainList, currentCustomDomain, handleChangeCustomUrl, initCustomDomainList }
+  return { domainControl, customDomainList, currentCustomDomain, handleChangeCustomUrl, initCustomDomainList }
 }

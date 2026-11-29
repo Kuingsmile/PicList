@@ -26,6 +26,7 @@
       <DialogPanel as="template">
         <div
           ref="dialogElement"
+          data-dropdown-portal
           tabindex="-1"
           class="m-auto flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border-secondary bg-bg-tertiary shadow-xl focus-visible:focus-ring"
           :style="dialogStyle"

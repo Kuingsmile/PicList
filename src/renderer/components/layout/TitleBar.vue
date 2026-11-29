@@ -1,6 +1,6 @@
 <template>
   <div
-    class="fixed inset-x-0 top-0 z-1000 h-[32px] border-b border-b-border/40 bg-bg-secondary drag-region"
+    class="fixed inset-x-0 top-0 z-(--z-titlebar) h-[32px] border-b border-b-border/40 bg-bg-secondary drag-region"
     data-drag-region
   >
     <div class="flex h-full items-center justify-between px-4">

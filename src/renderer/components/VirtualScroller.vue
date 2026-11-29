@@ -168,17 +168,20 @@ async function restoreAnchor(saved = anchor) {
   if (!active) return
   const version = ++restoreVersion
   restoring = true
-  await nextTick()
-  if (version !== restoreVersion || !containerRef.value) return
-  measure()
-  // Wait for the new spacer height before assigning scrollTop (the browser clamps it).
-  await nextTick()
-  if (version !== restoreVersion || !containerRef.value) return
-  const found = saved ? itemKeys.value.indexOf(saved.key) : -1
-  const index = Math.max(0, Math.min(items.length - 1, found < 0 ? (saved?.index ?? 0) : found))
-  const { rowStride, itemsPerRow } = gridCalculations.value
-  scrollToOffset((Math.floor(index / itemsPerRow) + (saved?.fraction ?? 0)) * rowStride)
-  restoring = false
+  try {
+    await nextTick()
+    if (version !== restoreVersion || !containerRef.value) return
+    measure()
+    // Wait for the new spacer height before assigning scrollTop (the browser clamps it).
+    await nextTick()
+    if (version !== restoreVersion || !containerRef.value) return
+    const found = saved ? itemKeys.value.indexOf(saved.key) : -1
+    const index = Math.max(0, Math.min(items.length - 1, found < 0 ? (saved?.index ?? 0) : found))
+    const { rowStride, itemsPerRow } = gridCalculations.value
+    scrollToOffset((Math.floor(index / itemsPerRow) + (saved?.fraction ?? 0)) * rowStride)
+  } finally {
+    if (version === restoreVersion) restoring = false
+  }
 }
 
 function measure() {
@@ -217,7 +220,11 @@ function refresh() {
 
 const anchorWatcher = watch(
   [itemKeys, () => itemHeight, () => viewMode, effectiveCols],
-  () => {
+  ([keys], [previousKeys]) => {
+    if (anchor && keys !== previousKeys && !keys.includes(anchor.key)) {
+      const remaining = new Set(keys)
+      if (!previousKeys.some(key => remaining.has(key))) anchor = undefined
+    }
     void restoreAnchor()
   },
   { flush: 'pre' },
@@ -227,9 +234,20 @@ const visibleIndexesWatcher = watch(visibleIndexes, indexes => emit('visibleInde
   flush: 'post',
 })
 
+watch(
+  headerRef,
+  (header, previous) => {
+    if (previous) observer?.unobserve(previous)
+    if (header) observer?.observe(header)
+    refresh()
+  },
+  { flush: 'post' },
+)
+
 onMounted(() => {
   observer = new ResizeObserver(refresh)
   observer.observe(containerRef.value!)
+  if (headerRef.value) observer.observe(headerRef.value)
   refresh()
 })
 onActivated(() => {

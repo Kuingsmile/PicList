@@ -9,7 +9,7 @@
     <span v-if="required" class="ml-1 text-danger" aria-hidden="true">*</span>
     <HelpTooltip v-if="tips" :content="tips" />
   </div>
-  <div ref="dropdownRef" class="sort-dropdown relative">
+  <div class="sort-dropdown relative">
     <button
       v-bind="$attrs"
       :id="selectId"
@@ -19,7 +19,7 @@
       :aria-labelledby="labelId"
       aria-haspopup="listbox"
       :aria-expanded="dropDownOpen"
-      :aria-controls="optionsId"
+      :aria-controls="dropDownOpen ? optionsId : undefined"
       :aria-required="required || undefined"
       class="flex min-h-[28px] w-full cursor-pointer items-center justify-between gap-1 rounded-md border border-border-secondary px-2 py-1.5 text-sm leading-[1.4] text-main transition-all duration-fast ease-apple hover:border-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus:[.active]:border-accent-hover focus:[.active]:shadow-md"
       :class="{ active: dropDownOpen }"
@@ -30,32 +30,33 @@
       <span class="text-center text-[0.8rem] font-semibold text-secondary">{{ getSelectedLabel() }}</span>
       <ChevronDownIcon :size="14" aria-hidden="true" />
     </button>
-    <div
-      v-show="dropDownOpen"
-      :id="optionsId"
-      ref="optionsRef"
-      role="listbox"
-      :aria-required="required || undefined"
-      :aria-labelledby="labelId"
-      class="fixed z-10000 max-h-[200px] overflow-y-auto overscroll-contain rounded-md border border-border-secondary bg-bg-tertiary shadow-lg"
-      @keydown="handleOptionsKeydown"
-    >
-      <button
-        v-for="option in getOptions()"
-        :key="option.value"
-        type="button"
-        role="option"
-        data-dropdown-item
-        tabindex="-1"
-        :disabled="disabled || option.disabled"
-        :aria-selected="modelValue === option.value"
-        class="block min-h-[unset] w-full cursor-pointer border-none bg-bg-tertiary px-2 py-1 text-center text-sm leading-[1.4] text-main transition-all duration-fast ease-apple hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50"
-        :class="{ 'bg-accent/10! font-semibold': modelValue === option.value }"
-        @click="selectItem(option)"
+    <Teleport v-if="dropDownOpen" :to="teleportTarget">
+      <div
+        :id="optionsId"
+        ref="optionsRef"
+        role="listbox"
+        :aria-required="required || undefined"
+        :aria-labelledby="labelId"
+        class="fixed z-(--z-dropdown) max-h-[200px] overflow-y-auto overscroll-contain rounded-md border border-border-secondary bg-bg-tertiary shadow-lg"
+        @keydown="handleOptionsKeydown"
       >
-        <slot name="item" :item="option.value" :option="option"> {{ option.label }} </slot>
-      </button>
-    </div>
+        <button
+          v-for="option in getOptions()"
+          :key="option.value"
+          type="button"
+          role="option"
+          data-dropdown-item
+          tabindex="-1"
+          :disabled="disabled || option.disabled"
+          :aria-selected="modelValue === option.value"
+          class="block min-h-[unset] w-full cursor-pointer border-none bg-bg-tertiary px-2 py-1 text-center text-sm leading-[1.4] text-main transition-all duration-fast ease-apple hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50"
+          :class="{ 'bg-accent/10! font-semibold': modelValue === option.value }"
+          @click="selectItem(option)"
+        >
+          <slot name="item" :item="option.value" :option="option"> {{ option.label }} </slot>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -87,7 +88,8 @@ const generatedId = `single-select-${useId()}`
 const selectId = computed(() => id || generatedId)
 const labelId = computed(() => `${selectId.value}-label`)
 const optionsId = computed(() => `${selectId.value}-options`)
-const { dropDownOpen, toggleDropdown, closeDropdown, handleTriggerKeydown, handleOptionsKeydown } = useDropdown()
+const { teleportTarget, dropDownOpen, toggleDropdown, closeDropdown, handleTriggerKeydown, handleOptionsKeydown } =
+  useDropdown()
 
 function selectItem(option: SelectOption) {
   if (disabled || option.disabled) return

@@ -4,18 +4,17 @@ import path from 'node:path'
 
 import { CopyObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3'
 
+import { getProviderCapabilities } from '#/providerCapabilities'
 import type SSHClient from '~/utils/sshClient'
 
 import type { BulkCandidate, BulkContext } from '../../shared/bulkChanges'
 import type { BulkAdapter, BulkObject } from './session'
 
-const filesystemProviders = new Set(['local', 'sftp', 'webdavplist', 'upyun'])
-
 export function remoteKey(provider: string, key: string, windows = process.platform === 'win32'): string {
   if (provider === 'local' && windows) {
     return path.win32.normalize(key.replace(/^\/+([a-zA-Z]:)/, '$1')).toLowerCase()
   }
-  if (filesystemProviders.has(provider)) return path.posix.resolve('/', key)
+  if (getProviderCapabilities(provider).filesystemKeys) return path.posix.resolve('/', key)
   // Object keys are opaque: do not lowercase, decode percent escapes, or collapse slashes.
   return key
 }
@@ -27,7 +26,7 @@ export function validRemoteTarget(item: BulkCandidate, windows = process.platfor
   if (context.provider === 's3plist' && Buffer.byteLength(target) > 1024) return false
   if (context.provider === 'tcyun' && Buffer.byteLength(target) > 850) return false
   if (context.provider === 'qiniu' && Buffer.byteLength(target) > 750) return false
-  if (filesystemProviders.has(context.provider)) {
+  if (getProviderCapabilities(context.provider).filesystemKeys) {
     const isWindows = context.provider === 'local' && windows
     const parts = target.split(isWindows ? /[\\/]/ : /\//)
     if (parts.some(part => part === '.' || part === '..' || (isWindows ? part.length : Buffer.byteLength(part)) > 255))

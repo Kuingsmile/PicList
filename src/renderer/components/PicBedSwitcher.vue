@@ -34,7 +34,7 @@
         ref="panel"
         role="dialog"
         :aria-label="t('pages.upload.changePicBed')"
-        class="fixed z-100 flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-bg-tertiary text-main shadow-xl"
+        class="fixed z-(--z-dropdown) flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-bg-tertiary text-main shadow-xl"
         :style="panelStyle"
         @keydown.esc="handleEscape"
         @keydown.tab="handleTab"
@@ -194,39 +194,15 @@
               {{ t('pages.upload.picbedPicker.selected') }}
             </span>
 
-            <div role="gridcell" class="flex shrink-0 items-center gap-0.5">
-              <button
-                v-if="target.configId"
-                v-tooltip="favoriteButtonTooltip(target)"
-                type="button"
-                :aria-label="actionLabel(favoriteButtonTooltip(target), target)"
-                :tabindex="index === activeSearchIndex ? 0 : -1"
-                :aria-pressed="isFavorite(target)"
-                :disabled="switching || (!isFavorite(target) && isFavoritesFull)"
-                class="flex size-7 cursor-pointer items-center justify-center rounded-lg transition-all duration-fast focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-40"
-                :class="
-                  isFavorite(target)
-                    ? 'text-warning hover:bg-warning/10'
-                    : 'text-tertiary opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-bg-secondary hover:text-warning focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
-                "
-                @mousedown.prevent
-                @click.stop="toggleFavorite(target, $event)"
-              >
-                <StarIcon :size="14" :class="{ 'fill-current': isFavorite(target) }" aria-hidden="true" />
-              </button>
-              <button
-                v-tooltip="t('pages.upload.picbedPicker.editConfig')"
-                type="button"
-                :aria-label="actionLabel(t('pages.upload.picbedPicker.editConfig'), target)"
-                :tabindex="index === activeSearchIndex ? 0 : -1"
-                :disabled="switching"
-                class="flex size-7 cursor-pointer items-center justify-center rounded-lg text-tertiary opacity-0 transition-all duration-fast group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-bg-secondary hover:text-main focus-visible:opacity-100 focus-visible:focus-ring disabled:cursor-not-allowed [@media(hover:none)]:opacity-100"
-                @mousedown.prevent
-                @click.stop="openEditConfig(target)"
-              >
-                <PencilIcon :size="13" aria-hidden="true" />
-              </button>
-            </div>
+            <PicBedPickerActions
+              :target="target"
+              :favorite="isFavorite(target)"
+              :favorites-full="isFavoritesFull"
+              :active="index === activeSearchIndex"
+              :disabled="switching"
+              @favorite="toggleFavorite(target, $event)"
+              @edit="openEditConfig(target)"
+            />
           </div>
         </div>
 
@@ -345,7 +321,7 @@
                 :aria-label="`${focusedGroup.name} — ${target.configName}`"
                 :aria-selected="isSelected(target)"
                 :aria-disabled="switching"
-                class="group/card flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-all duration-fast"
+                class="group/row flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-all duration-fast"
                 :class="configCardClass(target)"
                 @pointermove="setActiveConfig(target)"
                 @mousedown.prevent
@@ -360,7 +336,7 @@
                         ? 'bg-accent text-white'
                         : isConfigKeyboardFocused(target)
                           ? 'border border-accent bg-accent/10'
-                          : 'border border-border bg-bg-secondary/60 group-hover/card:border-accent/50'
+                          : 'border border-border bg-bg-secondary/60 group-hover/row:border-accent/50'
                   "
                   aria-hidden="true"
                 >
@@ -386,39 +362,15 @@
                   </span>
                 </div>
 
-                <div role="gridcell" class="flex shrink-0 items-center gap-0.5">
-                  <button
-                    v-if="target.configId"
-                    v-tooltip="favoriteButtonTooltip(target)"
-                    type="button"
-                    :aria-label="actionLabel(favoriteButtonTooltip(target), target)"
-                    :tabindex="isConfigKeyboardFocused(target) ? 0 : -1"
-                    :aria-pressed="isFavorite(target)"
-                    :disabled="switching || (!isFavorite(target) && isFavoritesFull)"
-                    class="flex size-7 cursor-pointer items-center justify-center rounded-lg transition-all duration-fast focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-40"
-                    :class="
-                      isFavorite(target)
-                        ? 'text-warning hover:bg-warning/10'
-                        : 'text-tertiary opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-bg-secondary hover:text-warning focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
-                    "
-                    @mousedown.prevent
-                    @click.stop="toggleFavorite(target, $event)"
-                  >
-                    <StarIcon :size="14" :class="{ 'fill-current': isFavorite(target) }" aria-hidden="true" />
-                  </button>
-                  <button
-                    v-tooltip="t('pages.upload.picbedPicker.editConfig')"
-                    type="button"
-                    :aria-label="actionLabel(t('pages.upload.picbedPicker.editConfig'), target)"
-                    :tabindex="isConfigKeyboardFocused(target) ? 0 : -1"
-                    :disabled="switching"
-                    class="flex size-7 cursor-pointer items-center justify-center rounded-lg text-tertiary opacity-0 transition-all duration-fast group-focus-within/card:opacity-100 group-hover/card:opacity-100 hover:bg-bg-secondary hover:text-main focus-visible:opacity-100 focus-visible:focus-ring disabled:cursor-not-allowed [@media(hover:none)]:opacity-100"
-                    @mousedown.prevent
-                    @click.stop="openEditConfig(target)"
-                  >
-                    <PencilIcon :size="13" aria-hidden="true" />
-                  </button>
-                </div>
+                <PicBedPickerActions
+                  :target="target"
+                  :favorite="isFavorite(target)"
+                  :favorites-full="isFavoritesFull"
+                  :active="isConfigKeyboardFocused(target)"
+                  :disabled="switching"
+                  @favorite="toggleFavorite(target, $event)"
+                  @edit="openEditConfig(target)"
+                />
               </div>
             </div>
           </div>
@@ -435,13 +387,10 @@ import {
   ChevronDownIcon,
   CloudIcon,
   LoaderCircleIcon,
-  PencilIcon,
   SearchIcon,
   Settings2Icon,
-  StarIcon,
   XIcon,
 } from '@lucide/vue'
-import { onClickOutside, useEventListener, useStorage } from '@vueuse/core'
 import {
   computed,
   type CSSProperties,
@@ -458,18 +407,14 @@ import {
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
-import { MAX_FAVORITE_PICBEDS } from '@/composables/useFavoritePicbeds'
+import PicBedPickerActions from '@/components/PicBedPickerActions.vue'
 import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
+import { type IPickerGroup, usePicBedPicker } from '@/composables/usePicBedPicker'
+import { usePopupListeners } from '@/composables/usePopupListeners'
 import { PICBEDS_PAGE, UPLOADER_CONFIG_PAGE } from '@/router/config'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { IRPCActionType } from '#/constants/rpcActions'
-
-interface IPickerGroup {
-  type: string
-  name: string
-  targets: IUploadTarget[]
-}
 
 const { t } = useI18n()
 const router = useRouter()
@@ -490,10 +435,19 @@ const loading = ref(false)
 const loadFailed = ref(false)
 const switching = ref(false)
 const pendingKey = ref('')
-const query = ref('')
 const targets = ref<IUploadTarget[]>([])
 
-const favoritePicbeds = useStorage<IFavoritePicbedItem[]>('favorite-picbeds', [])
+const {
+  query,
+  searchTerms,
+  isSearching,
+  filteredTargets,
+  rankedSearchResults,
+  groups,
+  isFavorite,
+  isFavoritesFull,
+  changeFavorite,
+} = usePicBedPicker(targets)
 
 const activePane = ref<'providers' | 'configs'>('providers')
 const focusedProviderType = ref('')
@@ -506,55 +460,13 @@ const isCompactLayout = ref(false)
 
 let loadVersion = 0
 
-const searchTerms = computed(() => query.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean))
-const isSearching = computed(() => searchTerms.value.length > 0)
-
-const filteredTargets = computed(() => {
-  if (!isSearching.value) return targets.value
-  return targets.value.filter(target => {
-    const label = `${target.name} ${target.type} ${target.configName}`.toLocaleLowerCase()
-    return searchTerms.value.every(term => label.includes(term))
-  })
-})
-
-const rankedSearchResults = computed(() => {
-  if (!isSearching.value) return []
-  const fullQuery = query.value.trim().toLocaleLowerCase()
-  return filteredTargets.value
-    .map((target, index) => {
-      const configLower = target.configName.toLocaleLowerCase()
-      const nameLower = target.name.toLocaleLowerCase()
-      const typeLower = target.type.toLocaleLowerCase()
-      let score = 0
-      if (configLower === fullQuery || nameLower === fullQuery) score += 10
-      else if (configLower.startsWith(fullQuery) || nameLower.startsWith(fullQuery) || typeLower.startsWith(fullQuery))
-        score += 5
-      else if (configLower.includes(fullQuery) || nameLower.includes(fullQuery)) score += 2
-      if (isFavorite(target)) score += 1
-      return { target, score, index }
-    })
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(item => item.target)
-})
-
 const activeSearchIndex = computed(() =>
   rankedSearchResults.value.findIndex(target => targetKey(target) === activeSearchKey.value),
 )
 
-const groups = computed<IPickerGroup[]>(() => {
-  const grouped = new Map<string, IPickerGroup>()
-  targets.value.forEach(target => {
-    if (!grouped.has(target.type)) grouped.set(target.type, { type: target.type, name: target.name, targets: [] })
-    grouped.get(target.type)!.targets.push(target)
-  })
-  return [...grouped.values()]
-})
-
 const focusedGroup = computed(
   () => groups.value.find(group => group.type === focusedProviderType.value) || groups.value[0] || null,
 )
-
-const isFavoritesFull = computed(() => favoritePicbeds.value.length >= MAX_FAVORITE_PICBEDS)
 
 const showLoading = computed(() => loading.value && !targets.value.length)
 const showError = computed(() => loadFailed.value && !targets.value.length)
@@ -607,10 +519,6 @@ function targetKey(target: IUploadTarget) {
   return `${target.type}::${target.configId}`
 }
 
-function actionLabel(action: string, target: IUploadTarget) {
-  return `${action} — ${target.name} — ${target.configName}`
-}
-
 function providerRowId(type: string) {
   return `${providerListId}-${type}`
 }
@@ -631,32 +539,11 @@ function isPending(target: IUploadTarget) {
   return pendingKey.value === targetKey(target)
 }
 
-function isFavorite(target: IUploadTarget) {
-  if (!target.configId) return false
-  return favoritePicbeds.value.some(item => item.type === target.type && item.id === target.configId)
-}
-
-function favoriteButtonTooltip(target: IUploadTarget) {
-  if (isFavorite(target)) return t('pages.upload.picbedPicker.removeFavorite')
-  if (isFavoritesFull.value) return t('pages.upload.picbedPicker.favoritesLimit', { max: MAX_FAVORITE_PICBEDS })
-  return t('pages.upload.picbedPicker.addFavorite')
-}
-
 async function toggleFavorite(target: IUploadTarget, event: MouseEvent) {
   if (switching.value || !target.configId) return
   const button = event.currentTarget
   const hadFocus = button instanceof HTMLButtonElement && button === document.activeElement
-  const index = favoritePicbeds.value.findIndex(item => item.type === target.type && item.id === target.configId)
-  if (index !== -1) {
-    favoritePicbeds.value.splice(index, 1)
-  } else {
-    if (isFavoritesFull.value) return
-    favoritePicbeds.value.push({
-      id: target.configId,
-      type: target.type,
-      configName: target.configName,
-    })
-  }
+  changeFavorite(target)
   // Moving a newly pinned search result in the DOM can release keyboard focus.
   if (hadFocus) {
     await nextTick()
@@ -1017,14 +904,6 @@ watch(groups, () => {
   }
 })
 
-onClickOutside(panel, () => close(false), { ignore: [trigger] })
+usePopupListeners(open, trigger, panel, () => close(false), updatePosition)
 onBeforeUnmount(() => loadVersion++)
-useEventListener(window, 'resize', updatePosition)
-useEventListener(window, 'scroll', updatePosition, true)
-useEventListener(window, 'blur', () => close(false))
-useEventListener(document, 'focusin', event => {
-  if (event.target instanceof Node && !panel.value?.contains(event.target) && !trigger.value?.contains(event.target)) {
-    close(false)
-  }
-})
 </script>

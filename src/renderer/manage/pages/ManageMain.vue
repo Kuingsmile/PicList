@@ -78,7 +78,7 @@
                 type="button"
                 :class="railIconButtonClass"
                 :aria-label="t('pages.manage.main.newBucket')"
-                @click="openNewBucketDrawer"
+                @click="bucketDrawerVisible = true"
               >
                 <PlusIcon :size="15" aria-hidden="true" />
               </button>
@@ -253,7 +253,7 @@
                 v-if="canCreateBucket"
                 :icon="PlusIcon"
                 :text="t('pages.manage.main.newBucket')"
-                @click="openNewBucketDrawer"
+                @click="bucketDrawerVisible = true"
               />
             </div>
           </div>
@@ -334,62 +334,16 @@
       </template>
     </CustomModal>
 
-    <!-- New bucket -->
-    <CustomModal
+    <CreateBucketDialog
+      v-if="canCreateBucket"
+      :key="currentAlias"
       v-model:visible="bucketDrawerVisible"
-      :title="t('pages.manage.main.newBucket')"
-      :description="`${providerName} · ${currentAlias}`"
-      width="600px"
-      height="auto"
-    >
-      <div v-if="canCreateBucket" class="flex flex-col gap-4 p-5">
-        <template v-for="option in newBucketConfig[currentPicBedName].options" :key="option">
-          <SettingCard :p1="newBucketConfig[currentPicBedName].configOptions[option].component === 'switch'">
-            <CustomInput
-              v-if="newBucketConfig[currentPicBedName].configOptions[option].component === 'input'"
-              v-model.trim="newBucketConfigResult[currentPicBedName + '.' + option]"
-              type="text"
-              :title="newBucketConfig[currentPicBedName].configOptions[option].description"
-              :placeholder="newBucketConfig[currentPicBedName].configOptions[option].placeholder"
-            >
-              <template v-if="currentPicBedName === 'tcyun'" #input-extra>
-                <span
-                  class="absolute top-0.5 right-0.5 bottom-0.5 flex cursor-not-allowed items-center rounded-r-md border-l border-border bg-bg-tertiary px-3 font-mono text-sm text-secondary"
-                  >{{ '-' + currentPagePicBedConfig.appId }}</span
-                >
-              </template>
-            </CustomInput>
-            <CustomSwitch
-              v-if="newBucketConfig[currentPicBedName].configOptions[option].component === 'switch'"
-              v-model="newBucketConfigResult[currentPicBedName + '.' + option]"
-              :title="newBucketConfig[currentPicBedName].configOptions[option].description"
-              small
-              no-border
-            />
-            <SingleSelect
-              v-if="newBucketConfig[currentPicBedName].configOptions[option].component === 'select'"
-              v-model="newBucketConfigResult[currentPicBedName + '.' + option]"
-              :title="newBucketConfig[currentPicBedName].configOptions[option].description"
-              :key-list="Object.keys(newBucketConfig[currentPicBedName].configOptions[option].options)"
-              :fronticon="false"
-            >
-              <template #item="{ item }">
-                {{ newBucketConfig[currentPicBedName].configOptions[option].options[item] }}
-              </template>
-            </SingleSelect>
-          </SettingCard>
-        </template>
-      </div>
-      <template #footer>
-        <CustomButton type="secondary" :text="t('common.cancel')" @click="bucketDrawerVisible = false" />
-        <CustomButton
-          :icon="PlusIcon"
-          :text="t('common.submit')"
-          :loading="isCreatingBucket"
-          @click="createNewBucket(currentPicBedName)"
-        />
-      </template>
-    </CustomModal>
+      :alias="currentAlias"
+      :provider="currentPicBedName"
+      :provider-name="providerName"
+      :app-id="currentPagePicBedConfig.appId"
+      @created="scheduleBucketRefresh"
+    />
   </div>
 </template>
 
@@ -414,27 +368,24 @@ import {
   XIcon,
 } from '@lucide/vue'
 import { useLocalStorage, useMediaQuery } from '@vueuse/core'
-import { computed, onBeforeMount, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeMount, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import CustomButton from '@/components/common/CustomButton.vue'
-import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
-import CustomSwitch from '@/components/common/CustomSwitch.vue'
-import SettingCard from '@/components/common/SettingCard.vue'
-import SingleSelect from '@/components/common/SingleSelect.vue'
 import useMessage from '@/composables/useMessage'
+import CreateBucketDialog from '@/manage/components/CreateBucketDialog.vue'
 import BucketPage from '@/manage/pages/BucketPage.vue'
 import ManageSetting from '@/manage/pages/ManageSetting.vue'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { ListingSession } from '@/manage/utils/listingSession'
-import { getNewBucketConfig } from '@/manage/utils/newBucketConfig'
 import { picBedManualUrlList } from '@/utils/static'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
 import type { ListingResult } from '#/listing'
+import { getProviderCapabilities } from '#/providerCapabilities'
 
 const SIDEBAR_MIN = 180
 const SIDEBAR_MAX = 400
@@ -442,7 +393,6 @@ const RAIL_COLLAPSED_WIDTH = 56
 
 const { t, locale } = useI18n()
 const supportedPicBedList = computed(() => getSupportedPicBedList(t, locale.value))
-const newBucketConfig = computed(() => getNewBucketConfig(t))
 const manageStore = useManageStore() as any
 const route = useRoute()
 const router = useRouter()
@@ -475,7 +425,6 @@ const lastBuckets = useLocalStorage<Record<string, string | number>>('manage-mai
 const allPicBedConfigure = shallowRef<IStringKeyMap>(JSON.parse(route.query.allPicBedConfigure as string))
 const currentPagePicBedConfig = shallowRef<IStringKeyMap>(JSON.parse(route.query.config as string))
 
-const newBucketConfigResult: IStringKeyMap = reactive({})
 const bucketList = ref({} as IStringKeyMap)
 const currentSelectedBucket = ref('')
 const bucketNameList = ref([] as string[])
@@ -483,7 +432,6 @@ const bucketSearchText = ref('')
 const accountSearchText = ref('')
 
 const isLoadingBucketList = ref(false)
-const isCreatingBucket = ref(false)
 const bucketDrawerVisible = ref(false)
 const picBedSwitchDialogVisible = ref(false)
 
@@ -532,6 +480,7 @@ watch(
   () => route.fullPath,
   async () => {
     if (route.path !== '/main-page/manage-main-page') return
+    if (currentAlias.value !== route.query.alias) bucketDrawerVisible.value = false
     currentAlias.value = route.query.alias as string
     currentPicBedName.value = route.query.picBedName as string
     allPicBedConfigure.value = JSON.parse(route.query.allPicBedConfigure as string)
@@ -545,26 +494,7 @@ watch(currentPageInMain, page => {
   if (page !== 'bucket') isFocusMode.value = false
 })
 
-const urlMap = computed<IStringKeyMap>(() => ({
-  aliyun: 'https://oss.console.aliyun.com',
-  github: 'https://github.com',
-  imgur: 'https://imgur.com',
-  local: picBedManualUrlList[locale.value === II18nLanguage.EN ? 'en' : 'zh_cn'].local,
-  qiniu: 'https://portal.qiniu.com',
-  s3plist: 'https://aws.amazon.com/cn/s3/',
-  sftp: 'https://github.com/imba97/picgo-plugin-sftp-uploader',
-  smms: 'https://s.ee',
-  tcyun: 'https://console.cloud.tencent.com/cos',
-  upyun: 'https://console.upyun.com',
-  webdavplist:
-    getDomainFromEndpoint(currentPagePicBedConfig.value.endpoint || '') ||
-    'https://baike.baidu.com/item/WebDAV/4610909',
-}))
-
-const showNewIconList = ['aliyun', 'qiniu', 'tcyun', 's3plist']
-const canCreateBucket = computed(
-  () => showNewIconList.includes(currentPicBedName.value) && !!newBucketConfig.value[currentPicBedName.value],
-)
+const canCreateBucket = computed(() => getProviderCapabilities(currentPicBedName.value).canCreateBucket)
 
 const listTitle = computed(() => {
   switch (currentPicBedName.value) {
@@ -618,102 +548,24 @@ function isBucketActive(bucketName: string) {
   return currentPageInMain.value === 'bucket' && bucketName === currentSelectedBucket.value
 }
 
-const openPicBedUrl = () =>
-  window.electron.sendRPC(IRPCActionType.OPEN_URL, urlMap.value[currentPagePicBedConfig.value.picBedName])
-
-function openNewBucketDrawer() {
-  if (!canCreateBucket.value) return
-  const picBedName = currentPicBedName.value
-  const resultMap = getNewBucketConfigResult(picBedName)
-  for (const key of Object.keys(resultMap)) {
-    newBucketConfigResult[`${picBedName}.${key}`] = resultMap[key]
-  }
-  bucketDrawerVisible.value = true
+function openPicBedUrl() {
+  const { consoleUrl } = getProviderCapabilities(currentPicBedName.value)
+  const url =
+    typeof consoleUrl === 'function'
+      ? consoleUrl({
+          endpoint: currentPagePicBedConfig.value.endpoint,
+          localManualUrl: picBedManualUrlList[locale.value === II18nLanguage.EN ? 'en' : 'zh_cn'].local,
+        })
+      : consoleUrl
+  if (url) window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
 }
 
-function getDomainFromEndpoint(endpoint: string): string {
-  try {
-    const url = new URL(endpoint)
-    return url.origin
-  } catch (_e) {
-    console.error('Invalid endpoint URL:', endpoint)
-    return endpoint
-  }
-}
-
-function getNewBucketConfigResult(picBedName: string): IStringKeyMap {
-  const configOptions = newBucketConfig.value[picBedName].configOptions
-  return Object.keys(configOptions).reduce((result, key) => {
-    const resultKey = `${picBedName}.${key}`
-    const defaultValue = configOptions[key].default
-    const resultValue = newBucketConfigResult[resultKey]
-    const value = typeof resultValue === 'string' ? resultValue.trim() : resultValue
-
-    result[key] = value === '' || value === undefined || value === null ? (defaultValue ?? '') : value
-
-    return result
-  }, {} as IStringKeyMap)
-}
-
-async function createNewBucket(picBedName: string) {
+function scheduleBucketRefresh() {
   const alias = currentAlias.value
-  const configOptions = newBucketConfig.value[picBedName].configOptions
-  const resultMap = getNewBucketConfigResult(picBedName)
-
-  try {
-    for (const key of Object.keys(configOptions)) {
-      const option = configOptions[key]
-      const value = resultMap[key]
-      const rules = option.rule || []
-      const requiredRule = rules.find((rule: { required?: boolean }) => rule.required)
-      if ((option.required || requiredRule) && value === '') {
-        throw new Error(requiredRule?.message || t('pages.configForm.fieldRequired', { name: option.description }))
-      }
-      for (const rule of rules) {
-        if (rule.validator) {
-          await new Promise<void>((resolve, reject) => {
-            rule.validator(rule, value, (error?: Error) => (error ? reject(error) : resolve()))
-          })
-        }
-      }
-    }
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : t('pages.manage.main.createFailed'))
-    return
-  }
-
-  if (unmounted || alias !== currentAlias.value || picBedName !== currentPicBedName.value) return
-  if (picBedName === 'tcyun') {
-    resultMap.BucketName = `${resultMap.BucketName}-${currentPagePicBedConfig.value.appId}`
-  }
-  isCreatingBucket.value = true
-  return window.electron
-    .triggerRPC<ICreateBucketResult>(IRPCActionType.MANAGE_CREATE_BUCKET, alias, resultMap)
-    .then(result => {
-      if (unmounted || alias !== currentAlias.value) return
-      if (result === true) {
-        message.success(t('pages.manage.main.createSuccess'))
-        bucketDrawerVisible.value = false
-        if (refreshTimer) clearTimeout(refreshTimer)
-        refreshTimer = setTimeout(() => {
-          if (!unmounted && alias === currentAlias.value) void getBucketList()
-        }, 2000)
-      } else {
-        const errorKeys = {
-          create: 'pages.manage.main.createFailedDetail',
-          'public-access': 'pages.manage.main.createPublicAccessFailed',
-          acl: 'pages.manage.main.createAclFailed',
-        }
-        message.error(
-          result && typeof result === 'object'
-            ? t(errorKeys[result.stage], { error: result.error })
-            : t('pages.manage.main.createFailed'),
-        )
-      }
-    })
-    .finally(() => {
-      isCreatingBucket.value = false
-    })
+  if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => {
+    if (!unmounted && alias === currentAlias.value) void getBucketList()
+  }, 2000)
 }
 
 async function getBucketList() {
@@ -808,7 +660,7 @@ function handleSelectMenu(bucketName: string) {
   const transformedConfig = JSON.parse(currentPicBedConfig.transformedConfig ?? '{}')
 
   const cpicBedName = currentPicBedConfig.picBedName ?? currentPicBedName.value
-  const filesystemBucket = ['local', 'sftp', 'webdavplist'].includes(cpicBedName)
+  const filesystemBucket = getProviderCapabilities(cpicBedName).usesAccountBaseDir
   let prefix = transformedConfig[bucketName]?.baseDir || (filesystemBucket && currentPicBedConfig.baseDir) || '/'
   if (cpicBedName === 'local') {
     prefix = `/${transPathToUnix(prefix)}/`

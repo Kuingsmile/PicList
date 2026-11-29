@@ -7,6 +7,7 @@ import windowManager from 'apis/app/window/windowManager'
 import fs from 'fs-extra'
 import { get, set, unset } from 'lodash-es'
 
+import { getProviderCapabilities, isManageProvider, type ManageProvider } from '#/providerCapabilities'
 import { ResourceCache } from '#/utils/resourceCache'
 import { IWindowList } from '~/constants'
 import API from '~/manage/apis/api'
@@ -41,33 +42,9 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   logger: ManageLogger
   currentPicBedConfig: IPicBedMangeConfig
 
-  private readonly ALL_CLIENTS = [
-    'tcyun',
-    'aliyun',
-    'qiniu',
-    'upyun',
-    'smms',
-    'github',
-    'imgur',
-    's3plist',
-    'webdavplist',
-    'local',
-    'sftp',
-  ]
-
-  private readonly CLOUD_STORAGE_CLIENTS = ['tcyun', 'aliyun', 'qiniu', 's3plist']
-  private readonly BASIC_API_CLIENTS = ['tcyun', 'aliyun', 'qiniu', 'github', 'imgur', 's3plist']
-  private readonly FOLDER_SUPPORT_CLIENTS = [
-    'tcyun',
-    'aliyun',
-    'qiniu',
-    'upyun',
-    'github',
-    's3plist',
-    'webdavplist',
-    'local',
-    'sftp',
-  ]
+  private get capabilities() {
+    return getProviderCapabilities(this.currentPicBedConfig.picBedName)
+  }
 
   private readonly signedUrls = new ResourceCache<string>(512, () => 1)
   private readonly accounts = new ClientRegistry<ManageApi>()
@@ -223,12 +200,13 @@ export class ManageApi extends EventEmitter implements IManageApiType {
         this.logger,
         this.configuredBaseDir('webdav'),
       ),
-  }
+  } satisfies Record<ManageProvider, () => unknown>
 
   async createClient() {
-    const factory = this.clientFactories[this.currentPicBedConfig.picBedName as keyof typeof this.clientFactories]
     this.lifetime.signal.throwIfAborted()
-    if (!factory) throw new Error('Unsupported management provider')
+    const name = this.currentPicBedConfig.picBedName
+    if (!isManageProvider(name)) throw new Error('Unsupported management provider')
+    const factory = this.clientFactories[name]
     this.provider ??= factory().catch(error => {
       this.provider = undefined
       throw error
@@ -239,13 +217,13 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   private async executeWithClient<T>(
-    supportedProviders: string[],
+    supported: boolean,
     method: string,
     operation: (client: any) => Promise<T>,
     defaultValue: T,
     options: { rethrowErrors?: boolean } = {},
   ): Promise<T> {
-    if (!supportedProviders.includes(this.currentPicBedConfig.picBedName)) {
+    if (!supported) {
       return defaultValue
     }
     try {
@@ -381,6 +359,8 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   private async listBuckets(): Promise<ListingData> {
+    const provider = this.currentPicBedConfig.picBedName
+    if (!isManageProvider(provider)) throw new Error('Unsupported listing operation')
     const staticBuckets = {
       upyun: [{ Name: this.currentPicBedConfig.bucketName, Location: 'upyun', CreationDate: new Date().toISOString() }],
       smms: [{ Name: 'smms', Location: 'smms', CreationDate: new Date().toISOString() }],
@@ -392,9 +372,6 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     const staticResult = staticBuckets[this.currentPicBedConfig.picBedName as keyof typeof staticBuckets]
     if (staticResult) return { fullList: staticResult, success: true }
 
-    if (!this.BASIC_API_CLIENTS.includes(this.currentPicBedConfig.picBedName)) {
-      throw new Error('Unsupported listing operation')
-    }
     const client = await this.createClient()
     const result = await client.getBucketList()
     return Array.isArray(result) ? { fullList: result, success: true } : result
@@ -406,6 +383,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   async getBucketDomain(param: IStringKeyMap): Promise<IStringKeyMap | IManageError> {
+    if (!isManageProvider(this.currentPicBedConfig.picBedName)) return []
     const staticDomains = {
       upyun: [this.currentPicBedConfig.customUrl],
       smms: ['https://s.ee'],
@@ -415,13 +393,18 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     const staticResult = staticDomains[this.currentPicBedConfig.picBedName as keyof typeof staticDomains]
     if (staticResult) return staticResult
 
-    const supportedClients = ['tcyun', 'aliyun', 'qiniu', 'github']
-    return this.executeWithClient(supportedClients, 'getBucketDomain', client => client.getBucketDomain(param), [])
+    const { domainMode } = this.capabilities
+    return this.executeWithClient(
+      domainMode === 'automatic' || domainMode === 'branch',
+      'getBucketDomain',
+      client => client.getBucketDomain(param),
+      [],
+    )
   }
 
   async createBucket(param?: IStringKeyMap): Promise<ICreateBucketResult> {
     return this.executeWithClient<ICreateBucketResult>(
-      this.CLOUD_STORAGE_CLIENTS,
+      this.capabilities.canCreateBucket,
       'createBucket',
       client => client.createBucket(param!),
       false,
@@ -449,8 +432,12 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   async setBucketAclPolicy(param?: IStringKeyMap): Promise<boolean> {
-    if (this.currentPicBedConfig.picBedName !== 'qiniu') return false
-    return this.executeWithClient(['qiniu'], 'setBucketAclPolicy', client => client.setBucketAclPolicy(param!), false)
+    return this.executeWithClient(
+      this.currentPicBedConfig.picBedName === 'qiniu',
+      'setBucketAclPolicy',
+      client => client.setBucketAclPolicy(param!),
+      false,
+    )
   }
 
   async getBucketListRecursively(param?: IStringKeyMap): Promise<IStringKeyMap | IManageError> {
@@ -505,7 +492,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
       item => !folders.some(parent => parent !== item && isWithinFolder(item.key, parent.key)),
     )
     const provider = this.currentPicBedConfig.picBedName
-    if (!this.ALL_CLIENTS.includes(provider)) return failedDeletion(items, 'Unsupported provider')
+    if (!isManageProvider(provider)) return failedDeletion(items, 'Unsupported provider')
     let client: any
     try {
       client = await this.createClient()
@@ -513,7 +500,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
       return failedDeletion(items, deletionError(error))
     }
     const results: DeleteResult[] = []
-    const cloud = this.CLOUD_STORAGE_CLIENTS.includes(provider)
+    const cloud = this.capabilities.supportsBatchDelete
     const files = items.filter(item => !item.isDir)
     if (cloud && files.length > 0) {
       try {
@@ -524,7 +511,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     }
     for (const item of items.filter(item => item.isDir || !cloud)) {
       try {
-        if (item.isDir && !this.FOLDER_SUPPORT_CLIENTS.includes(provider)) {
+        if (item.isDir && !this.capabilities.supportsFolders) {
           results.push(failedDeletion([item], 'Folder deletion is unsupported'))
           continue
         }
@@ -544,9 +531,8 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   async renameBucketFile(param?: IStringKeyMap): Promise<boolean> {
-    const supportedClients = ['tcyun', 'aliyun', 'qiniu', 'upyun', 's3plist', 'webdavplist', 'local', 'sftp']
     return this.executeWithClient(
-      supportedClients,
+      this.capabilities.canRename,
       'renameBucketFile',
       client => client.renameBucketFile(param!),
       false,
@@ -556,7 +542,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   async downloadBucketFile(param?: IStringKeyMap): Promise<boolean> {
     this.configureTransfers()
     return this.executeWithClient(
-      this.ALL_CLIENTS,
+      isManageProvider(this.currentPicBedConfig.picBedName),
       'downloadBucketFile',
       client =>
         client.downloadBucketFile({
@@ -575,7 +561,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
 
   async createBucketFolder(param?: IStringKeyMap): Promise<boolean> {
     return this.executeWithClient(
-      this.FOLDER_SUPPORT_CLIENTS,
+      this.capabilities.supportsFolders,
       'createBucketFolder',
       client => client.createBucketFolder(param!),
       false,
@@ -585,7 +571,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   async uploadBucketFile(param?: IStringKeyMap): Promise<boolean> {
     this.configureTransfers()
     return this.executeWithClient(
-      this.ALL_CLIENTS,
+      isManageProvider(this.currentPicBedConfig.picBedName),
       'uploadBucketFile',
       client => client.uploadBucketFile({ ...param, accountId: this.currentPicBed, signal: this.lifetime.signal }),
       false,
@@ -610,9 +596,8 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   }
 
   async getPreSignedUrl(param?: IStringKeyMap): Promise<string> {
-    const supportedClients = ['tcyun', 'aliyun', 'qiniu', 'github', 's3plist', 'webdavplist']
     return this.executeWithClient(
-      supportedClients,
+      this.capabilities.supportsPresignedUrl,
       'getPreSignedUrl',
       async client => {
         const provider = this.currentPicBedConfig.picBedName

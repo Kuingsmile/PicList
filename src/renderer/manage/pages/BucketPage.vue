@@ -105,17 +105,17 @@
             <LinkIcon :size="16" aria-hidden="true" />
           </button>
           <button
-            v-if="isShowCreateNewFolder"
+            v-if="capabilities.supportsFolders"
             v-tooltip="t('pages.manage.bucket.createFolder')"
             type="button"
             :class="toolButtonClass"
             :aria-label="t('pages.manage.bucket.createFolder')"
-            @click="handleCreateFolder"
+            @click="isShowCreateFolderDialog = true"
           >
             <FolderPlusIcon :size="16" aria-hidden="true" />
           </button>
           <button
-            v-if="isShowRenameFileIcon"
+            v-if="capabilities.canRename"
             v-tooltip="renameButtonLabel"
             type="button"
             :class="toolButtonClass"
@@ -546,31 +546,14 @@
       @reveal="revealDownload"
     />
 
-    <!-- Create Folder Dialog -->
-    <CustomModal
+    <BucketCreateFolderDialog
       v-model:visible="isShowCreateFolderDialog"
-      width="520px"
-      height="auto"
-      :title="t('pages.manage.bucket.createFolder')"
-      :description="currentLocationLabel"
-    >
-      <form class="p-5" @submit.prevent="confirmCreateFolder">
-        <CustomInput
-          v-model="newFolderName"
-          :title="t('pages.manage.bucket.inputFolderTitle')"
-          :placeholder="t('pages.manage.bucket.inputFolderTitle')"
-        />
-      </form>
-      <template #footer>
-        <CustomButton type="secondary" :text="t('common.cancel')" @click="isShowCreateFolderDialog = false" />
-        <CustomButton
-          :icon="FolderPlusIcon"
-          :disabled="!newFolderName.trim()"
-          :text="t('common.confirm')"
-          @click="confirmCreateFolder"
-        />
-      </template>
-    </CustomModal>
+      :config-map="configMap"
+      :prefix="currentPrefix"
+      :domain="currentCustomDomain"
+      :location-label="currentLocationLabel"
+      :cache-scope="cacheScope"
+    />
   </div>
 </template>
 
@@ -610,12 +593,11 @@ import { computed, onActivated, onBeforeMount, onBeforeUnmount, onDeactivated, r
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
-import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
-import { useFilePreview } from '@/composables/useFilePreview'
 import useMessage from '@/composables/useMessage'
 import BucketBreadcrumb from '@/manage/components/bucket/BucketBreadcrumb.vue'
+import BucketCreateFolderDialog from '@/manage/components/bucket/BucketCreateFolderDialog.vue'
 import BucketDownloadPanel from '@/manage/components/bucket/BucketDownloadPanel.vue'
 import BucketFileInfoDialog from '@/manage/components/bucket/BucketFileInfoDialog.vue'
 import BucketFileList from '@/manage/components/bucket/BucketFileList.vue'
@@ -628,17 +610,15 @@ import ToolbarMenu, { type ToolbarMenuOption } from '@/manage/components/Toolbar
 import { useBucketDeletion } from '@/manage/composables/useBucketDeletion'
 import { useBucketDomains } from '@/manage/composables/useBucketDomains'
 import { useBucketDownloads } from '@/manage/composables/useBucketDownloads'
+import { useBucketFilePreview } from '@/manage/composables/useBucketFilePreview'
 import { useBucketListing } from '@/manage/composables/useBucketListing'
 import { useBucketUploads } from '@/manage/composables/useBucketUploads'
 import { useTransferTasks } from '@/manage/composables/useTransferTasks'
-import { invalidateBucketPaths } from '@/manage/services/bucketDatabase'
 import { getConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile } from '@/manage/types/bucket'
 import { formatFileSize } from '@/manage/utils/filePresentation'
-import type { PreviewKind, PreviewSource } from '@/manage/utils/filePreview'
 import { fileTaskStates } from '@/manage/utils/fileTaskState'
-import { textFileExt, videoExt } from '@/manage/utils/fileTypes'
 import { formatLink } from '@/manage/utils/linkFormat'
 import { type CopyFormat, linkFormatList, preSignedUrlFormat } from '@/manage/utils/linkFormat'
 import {
@@ -649,16 +629,11 @@ import {
   formatCollectionDate,
   formatCollectionSize,
 } from '@/utils/fileCollection'
-import { IRPCActionType } from '#/constants/rpcActions'
-import { trimPath } from '#/utils/url'
+import { getProviderCapabilities } from '#/providerCapabilities'
 
 const { configMap: configMapProp } = defineProps<{
   configMap: Record<string, any>
 }>()
-
-const filePreview = useFilePreview()
-
-const previewFileName = ref('')
 
 let viewGeneration = 0
 
@@ -718,12 +693,25 @@ const currentPrefix = ref('/')
 
 const currentPicBedName = computed<string>(() => manageStore.config.picBed[configMap.value.alias].picBedName)
 
-const { customDomainList, currentCustomDomain, handleChangeCustomUrl, initCustomDomainList } = useBucketDomains({
-  configMap,
-  currentPicBedName,
-  getGeneration: () => viewGeneration,
-  isDisposed: () => unmounted,
-})
+const capabilities = computed(() => getProviderCapabilities(currentPicBedName.value))
+
+const { domainControl, customDomainList, currentCustomDomain, handleChangeCustomUrl, initCustomDomainList } =
+  useBucketDomains({
+    configMap,
+    currentPicBedName,
+    getGeneration: () => viewGeneration,
+    isDisposed: () => unmounted,
+  })
+
+const {
+  filePreview,
+  previewFileName,
+  openFilePreview,
+  handlePreviewError,
+  handleGetWebdavConfig,
+  handleGetS3Config,
+  getPreSignedUrl,
+} = useBucketFilePreview({ configMap, currentPicBedName, currentCustomDomain })
 
 const {
   fileListings,
@@ -771,7 +759,6 @@ const {
     currentDownloadFileList.length = 0
     isShowFileInfo.value = false
     isShowCreateFolderDialog.value = false
-    newFolderName.value = ''
     draggingFiles.value = false
   },
   onSorted: () => {
@@ -812,8 +799,6 @@ function onAreaDrop(event: DragEvent) {
 
 const isShowCreateFolderDialog = ref(false)
 
-const newFolderName = ref('')
-
 const virtualScrollerRef = useTemplateRef('virtualScrollerRef')
 
 const sortTypeList = ['init', 'name', 'size', 'time', 'ext', 'status', 'check']
@@ -853,16 +838,9 @@ const currentLocationLabel = computed(() =>
   ].join(' / '),
 )
 
-const domainControl = computed<'select' | 'input' | 'text' | 'none'>(() => {
-  if (isShowCustomDomainSelectList.value && customDomainList.value.length > 1 && isAutoCustomDomain.value)
-    return 'select'
-  if (isShowCustomDomainInput.value) return 'input'
-  return currentCustomDomain.value ? 'text' : 'none'
-})
-
 const copyMenuOptions = computed<ToolbarMenuOption[]>(() => [
   ...linkFormatList.map(value => ({ value, label: t(`pages.manage.bucket.linkFormat.${value}`) })),
-  ...(isShowPresignedUrl.value
+  ...(capabilities.value.supportsPresignedUrl
     ? [{ value: preSignedUrlFormat, label: t('pages.manage.bucket.linkFormat.presign') }]
     : []),
 ])
@@ -894,24 +872,6 @@ const toolButtonClass =
 const linkButtonClass =
   'cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium text-accent hover:bg-accent/10 focus-visible:focus-ring'
 
-const isShowCustomDomainSelectList = computed(() =>
-  ['tcyun', 'aliyun', 'qiniu', 'github'].includes(currentPicBedName.value),
-)
-
-const isShowCustomDomainInput = computed(() =>
-  ['aliyun', 'qiniu', 'tcyun', 's3plist', 'webdavplist', 'local', 'sftp'].includes(currentPicBedName.value),
-)
-
-const isAutoCustomDomain = computed(() =>
-  manageStore.config.picBed[configMap.value.alias].isAutoCustomUrl === undefined
-    ? true
-    : manageStore.config.picBed[configMap.value.alias].isAutoCustomUrl,
-)
-
-const isShowRenameFileIcon = computed(() =>
-  ['tcyun', 'aliyun', 'qiniu', 'upyun', 's3plist', 'webdavplist', 'local', 'sftp'].includes(currentPicBedName.value),
-)
-
 const calculateAllFileSize = computed(() => {
   const knownSize =
     formatFileSize(currentPageFilesInfo.value.reduce((total: number, item: any) => total + (fileSize(item) ?? 0), 0)) ||
@@ -921,19 +881,7 @@ const calculateAllFileSize = computed(() => {
     : knownSize
 })
 
-const isUsePreSignedUrl = computed(() => manageStore.config.settings.isUsePreSignedUrl ?? false)
-
 const isIgnoreCase = computed(() => manageStore.config.settings.isIgnoreCase ?? false)
-
-const isShowCreateNewFolder = computed(() =>
-  ['aliyun', 'github', 'local', 'qiniu', 'tcyun', 's3plist', 'upyun', 'webdavplist', 'sftp'].includes(
-    currentPicBedName.value,
-  ),
-)
-
-const isShowPresignedUrl = computed(() =>
-  ['aliyun', 'github', 'qiniu', 's3plist', 'tcyun', 'webdavplist'].includes(currentPicBedName.value),
-)
 
 const taskStates = computed(() =>
   fileTaskStates(
@@ -1123,10 +1071,6 @@ function getList() {
   })
 }
 
-function handleGetWebdavConfig() {
-  return manageStore.config.picBed[configMap.value.alias]
-}
-
 function toggleContentFullscreen() {
   isContentFullscreen.value = !isContentFullscreen.value
 }
@@ -1164,55 +1108,7 @@ async function handleClickFile(item: any) {
     return
   }
 
-  const fileName = (item.fileName ?? '').toLowerCase()
-  const extension = window.node.path.extname(fileName)
-  let kind: PreviewKind
-  if (item.isImage) kind = 'image'
-  else if (extension === '.md') kind = 'markdown'
-  else if (textFileExt.includes(extension) || textFileExt.includes(fileName)) kind = 'text'
-  else if (videoExt.includes(extension)) kind = 'video'
-  else return
-
-  const provider = currentPicBedName.value
-  const source: PreviewSource = {
-    url: item.url,
-    mimeType: window.node.mime.lookup(fileName) || undefined,
-  }
-  if (provider === 'local' && !/^https?:\/\//i.test(item.url)) {
-    // Without a custom URL the item URL is a raw path; '#', '?' and '%' in it would be parsed as URL syntax.
-    source.url = window.node.pathToFileURL(item.url)
-  } else if (provider === 'webdavplist') {
-    const { authType, username, password } = handleGetWebdavConfig()
-    source.webdav = { authType, username, password }
-  } else if (provider === 'sftp' && !/^https?:\/\//i.test(item.url)) {
-    const alias = configMap.value.alias
-    const key = item.key
-    source.read = () => window.electron.triggerRPC<Uint8Array>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
-  } else if (
-    (isUsePreSignedUrl.value && ['aliyun', 'tcyun', 'qiniu', 's3plist', 'github'].includes(provider)) ||
-    (provider === 'github' && configMap.value.bucketConfig.private)
-  ) {
-    const alias = configMap.value.alias
-    const params = handleGetS3Config(item)
-    source.sign = () =>
-      window.electron.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, alias, {
-        ...params,
-        reuseSignedUrl: true,
-      })
-  }
-
-  try {
-    message.success(t('pages.manage.bucket.startLoadingFile'))
-    previewFileName.value = item.fileName ?? ''
-    await filePreview.open(kind, source)
-  } catch {
-    handlePreviewError()
-  }
-}
-
-function handlePreviewError() {
-  filePreview.close()
-  message.error(t('pages.manage.bucket.loadingFailed'))
+  await openFilePreview(item)
 }
 
 async function handleChangeCustomUrlInput() {
@@ -1252,47 +1148,6 @@ function handleCheckAllChange() {
 
 function setAllSelected(selected: boolean) {
   for (const item of filterList.value) setItemSelected(item, selected)
-}
-
-async function handleCreateFolder() {
-  newFolderName.value = ''
-  isShowCreateFolderDialog.value = true
-}
-
-async function confirmCreateFolder() {
-  const value = newFolderName.value.trim()
-  if (!value) {
-    return
-  }
-
-  isShowCreateFolderDialog.value = false
-
-  try {
-    const folderName = trimPath(value)
-    if (!folderName) return
-    const param = {
-      // tcyun
-      bucketName: configMap.value.bucketName,
-      region: configMap.value.bucketConfig.Location,
-      key: currentPrefix.value.slice(1) + folderName + '/',
-      githubBranch: currentCustomDomain.value,
-    }
-    const cache = cacheScope()
-    const folderPath = currentPrefix.value + folderName
-    const res = await window.electron.triggerRPC<any>(
-      IRPCActionType.MANAGE_CREATE_BUCKET_FOLDER,
-      configMap.value.alias,
-      param,
-    )
-    if (res) {
-      await invalidateBucketPaths(cache, [folderPath])
-      message.success(t('pages.manage.bucket.createSuccess'))
-    } else {
-      message.error(t('pages.manage.bucket.createFailed'))
-    }
-  } catch (_error) {
-    message.error(t('pages.manage.bucket.createFailed'))
-  }
 }
 
 async function handleBatchCopyInfo() {
@@ -1354,32 +1209,6 @@ async function handleBatchCopyLink(type: CopyFormat) {
   }
 }
 
-function handleGetS3Config(item: any) {
-  return {
-    bucketName: configMap.value.bucketName,
-    region: configMap.value.bucketConfig.Location,
-    key: item.key,
-    customUrl: currentCustomDomain.value,
-    expires: manageStore.config.settings.PreSignedExpire,
-    githubPrivate: configMap.value.bucketConfig.private,
-    rawUrl: item.url,
-  }
-}
-
-async function getPreSignedUrl(item: any) {
-  const param = {
-    // tcyun
-    bucketName: configMap.value.bucketName,
-    region: configMap.value.bucketConfig.Location,
-    key: item.key,
-    customUrl: currentCustomDomain.value,
-    expires: manageStore.config.settings.PreSignedExpire,
-    githubPrivate: configMap.value.bucketConfig.private,
-    rawUrl: item.url,
-  }
-  return await window.electron.triggerRPC<any>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, configMap.value.alias, param)
-}
-
 async function copyToClipboard(text: string) {
   await window.electron.clipboard.writeText(String(text))
   message.success(t('pages.manage.bucket.copySuccess'))
@@ -1424,7 +1253,7 @@ function onBucketKeydown(event: KeyboardEvent) {
     if (key !== 'a' || event.shiftKey) return
     setAllSelected(true)
   } else if (key === 'escape') handleCancelCheck()
-  else if (key === 'f2' && selectedFileCount.value && isShowRenameFileIcon.value) {
+  else if (key === 'f2' && selectedFileCount.value && capabilities.value.canRename) {
     handleBatchRenameFile()
   } else if (key === 'delete' && selectedItems.value.length) {
     if (!event.repeat) void handleBatchDeleteInfo()
