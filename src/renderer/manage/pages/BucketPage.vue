@@ -1,5 +1,5 @@
 <template>
-  <div class="relative flex h-full w-full min-w-0 flex-col" @scroll="handleBucketContainerScroll">
+  <div ref="bucketPage" class="relative flex h-full w-full min-w-0 flex-col" @scroll="handleBucketContainerScroll">
     <!-- Location: breadcrumb + domain / branch -->
     <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-secondary px-4 py-2.5">
       <BucketBreadcrumb
@@ -61,6 +61,7 @@
       <div class="relative flex max-w-[320px] min-w-[160px] flex-1 items-center">
         <SearchIcon :size="16" class="pointer-events-none absolute left-3 text-secondary" aria-hidden="true" />
         <input
+          ref="searchInput"
           v-model="searchText"
           type="search"
           class="h-[32px] w-full rounded-lg border border-border bg-bg-secondary pr-8 pl-9 text-sm text-main transition-all duration-fast ease-apple placeholder:text-secondary focus:border-accent focus:outline-none focus-visible:focus-ring [&::-webkit-search-cancel-button]:hidden"
@@ -88,7 +89,11 @@
           :text="t('pages.manage.bucket.upload')"
           class="h-[32px] px-3! py-0!"
           @click="showUploadDialog"
-        />
+        >
+          <template #extra
+            ><span v-if="uploadBadge" :class="badgeClass">{{ uploadBadge }}</span></template
+          >
+        </CustomButton>
         <div :class="toolGroupClass">
           <button
             v-tooltip="t('pages.manage.bucket.uploadFromUrl')"
@@ -111,10 +116,10 @@
           </button>
           <button
             v-if="isShowRenameFileIcon"
-            v-tooltip="t('pages.manage.bucket.batchRename')"
+            v-tooltip="renameButtonLabel"
             type="button"
             :class="toolButtonClass"
-            :aria-label="t('pages.manage.bucket.batchRename')"
+            :aria-label="renameButtonLabel"
             @click="handleBatchRenameFile"
           >
             <PencilLineIcon :size="16" aria-hidden="true" />
@@ -125,10 +130,11 @@
             v-tooltip="t('pages.manage.bucket.downloadPage')"
             type="button"
             :class="toolButtonClass"
-            :aria-label="t('pages.manage.bucket.downloadPage')"
+            :aria-label="[t('pages.manage.bucket.downloadPage'), downloadBadge].filter(Boolean).join(' ')"
             @click="showDownloadDialog"
           >
             <ArrowDownToLineIcon :size="16" aria-hidden="true" />
+            <span v-if="downloadBadge" :class="badgeClass">{{ downloadBadge }}</span>
           </button>
           <button
             v-tooltip="t('pages.manage.bucket.forceRefreshFileList')"
@@ -340,7 +346,20 @@
       </ul>
     </div>
 
-    <div class="relative flex min-h-[240px] min-w-0 flex-1 flex-col">
+    <div
+      class="relative flex min-h-[240px] min-w-0 flex-1 flex-col"
+      @dragenter="onAreaDrag"
+      @dragover="onAreaDrag"
+      @dragleave="onAreaDragLeave"
+      @drop="onAreaDrop"
+    >
+      <div
+        v-if="draggingFiles"
+        class="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-accent bg-bg-secondary/95 text-accent"
+      >
+        <UploadIcon :size="32" />
+        {{ t('pages.manage.bucket.dropToStage') }}
+      </div>
       <BucketFileList
         ref="virtualScrollerRef"
         :config-map="configMap"
@@ -482,6 +501,8 @@
       @copy="copyToClipboard"
     />
 
+    <BucketSingleRenameDialog ref="singleRename" />
+
     <!-- Batch Rename Dialog -->
     <BucketRenameDialog
       ref="renameDialog"
@@ -489,11 +510,12 @@
       :provider="currentPicBedName"
       :selected-items="selectedItems"
       :current-page-files-info="currentPageFilesInfo"
-      @renamed="resetParam(true)"
+      :cache-scope="cacheScope"
     />
 
     <!-- Upload Drawer -->
     <BucketUploadPanel
+      ref="uploadPanel"
       v-model:visible="isShowUploadPanel"
       v-model:keep-directory="isUploadKeepDirStructure"
       :destination="currentLocationLabel"
@@ -513,12 +535,15 @@
       v-model:visible="isShowDownloadPanel"
       :tasks="downloadTaskList"
       :failed="downloadTasks.failed.value"
+      :retrying="retryingDownloads"
       @refresh="downloadTasks.refresh"
       @copy="handleCopyDownloadingTaskInfo"
       @clear-finished="handleDeleteDownloadedTask"
       @clear-all="handleDeleteAllDownloadedTask"
       @open-folder="handleOpenDownloadedFolder"
       @cancel-task="cancelDownloadTask"
+      @retry-task="retryDownloadTask"
+      @reveal="revealDownload"
     />
 
     <!-- Create Folder Dialog -->
@@ -597,6 +622,7 @@ import BucketFileList from '@/manage/components/bucket/BucketFileList.vue'
 import BucketPagination from '@/manage/components/bucket/BucketPagination.vue'
 import BucketPreviewDialogs from '@/manage/components/bucket/BucketPreviewDialogs.vue'
 import BucketRenameDialog from '@/manage/components/bucket/BucketRenameDialog.vue'
+import BucketSingleRenameDialog from '@/manage/components/bucket/BucketSingleRenameDialog.vue'
 import BucketUploadPanel from '@/manage/components/bucket/BucketUploadPanel.vue'
 import ToolbarMenu, { type ToolbarMenuOption } from '@/manage/components/ToolbarMenu.vue'
 import { useBucketDeletion } from '@/manage/composables/useBucketDeletion'
@@ -605,6 +631,7 @@ import { useBucketDownloads } from '@/manage/composables/useBucketDownloads'
 import { useBucketListing } from '@/manage/composables/useBucketListing'
 import { useBucketUploads } from '@/manage/composables/useBucketUploads'
 import { useTransferTasks } from '@/manage/composables/useTransferTasks'
+import { invalidateBucketPaths } from '@/manage/services/bucketDatabase'
 import { getConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile } from '@/manage/types/bucket'
@@ -745,7 +772,7 @@ const {
     isShowFileInfo.value = false
     isShowCreateFolderDialog.value = false
     newFolderName.value = ''
-    lastChoosed.value = -1
+    draggingFiles.value = false
   },
   onSorted: () => {
     virtualScrollerRef.value?.resetCopyDropdown()
@@ -756,9 +783,32 @@ const uploadTaskList = ref([] as IUploadTask[])
 
 const downloadTaskList = ref([] as IDownloadTask[])
 
-const isShiftKeyPress = ref<boolean>(false)
+const draggingFiles = ref(false)
+const uploadPanel = useTemplateRef('uploadPanel')
+const searchInput = useTemplateRef('searchInput')
+const bucketPage = useTemplateRef('bucketPage')
 
-const lastChoosed = ref<number>(-1)
+function onAreaDrag(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.dataTransfer.dropEffect = 'copy'
+  draggingFiles.value = true
+}
+
+function onAreaDragLeave(event: DragEvent) {
+  if (!(event.relatedTarget instanceof Node) || !(event.currentTarget as Element).contains(event.relatedTarget))
+    draggingFiles.value = false
+}
+
+function onAreaDrop(event: DragEvent) {
+  draggingFiles.value = false
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  event.stopPropagation()
+  showUploadDialog()
+  void uploadPanel.value?.onDrop(event)
+}
 
 const isShowCreateFolderDialog = ref(false)
 
@@ -777,6 +827,11 @@ const selectedItems = computed(() =>
 )
 
 const selectedFileCount = computed(() => selectedItems.value.filter(item => !item.isDir).length)
+
+const singleFileSelected = computed(() => selectedItems.value.length === 1 && !selectedItems.value[0].isDir)
+const renameButtonLabel = computed(() =>
+  t(singleFileSelected.value ? 'pages.manage.bucket.renameFile' : 'pages.manage.bucket.batchRename'),
+)
 
 const isAllSelected = computed(
   () => filterList.value.length > 0 && selectedItems.value.length === filterList.value.length,
@@ -830,6 +885,7 @@ const loadingToasts = computed(() => [
     : []),
 ])
 
+const badgeClass = 'ml-1 rounded-full bg-bg-secondary px-1.5 text-xs font-semibold text-accent tabular-nums'
 const toolGroupClass = 'flex h-[32px] items-center gap-0.5 rounded-lg border border-border-secondary p-0.5'
 
 const toolButtonClass =
@@ -930,9 +986,14 @@ const {
   configMap,
   currentPrefix,
   currentCustomDomain,
+  cacheScope,
   getGeneration: () => viewGeneration,
   isDisposed: () => unmounted,
 })
+
+function cacheScope() {
+  return { provider: currentPicBedName.value, bucketKey: getTableKeyOfDb('') }
+}
 
 const {
   downloadListings,
@@ -979,21 +1040,37 @@ const {
   onDeleted: removeListedEntries,
 })
 
+const singleRename = useTemplateRef('singleRename')
 const renameDialog = useTemplateRef('renameDialog')
 
 function handleBatchRenameFile() {
-  renameDialog.value?.openBatch()
+  if (singleFileSelected.value) handleRenameFile(selectedItems.value[0])
+  else renameDialog.value?.openBatch()
 }
 
 function handleRenameFile(item: BucketFile) {
-  renameDialog.value?.openFile(item)
+  singleRename.value?.open(
+    item,
+    {
+      provider: currentPicBedName.value,
+      accountId: configMap.value.alias,
+      bucketName: configMap.value.bucketName || '',
+      region: configMap.value.bucketConfig?.Location || '',
+    },
+    cacheScope(),
+  )
 }
 
 const {
   uploadTasks,
   downloadTasks,
+  uploadBadge,
+  downloadBadge,
   cancelUploadTask,
   cancelDownloadTask,
+  retryingDownloads,
+  retryDownloadTask,
+  revealDownload,
   handleCopyUploadingTaskInfo,
   handleDeleteUploadedTask,
   handleDeleteAllUploadedTask,
@@ -1003,12 +1080,10 @@ const {
   handleOpenDownloadedFolder,
 } = useTransferTasks({
   tableActive,
-  layoutStyle,
-  isShowUploadPanel,
-  isShowDownloadPanel,
   uploadTaskList,
   downloadTaskList,
   downloadDir: () => manageStore.config.settings.downloadDir,
+  onDownloadRetryFailed: () => message.error(t('pages.manage.bucket.retryDownloadFailed')),
   onSuccess: action =>
     message.success(t(action === 'copy' ? 'pages.manage.bucket.copySuccess' : 'pages.manage.bucket.deleteSuccess')),
 })
@@ -1029,7 +1104,7 @@ watch(
     configMap.value = JSON.parse(JSON.stringify(newValue))
     await initCustomDomainList(generation)
     if (unmounted || generation !== viewGeneration) return
-    void resetParam(true)
+    void resetParam()
     void manageStore.refreshConfig()
   },
   { deep: true, immediate: true, flush: 'sync' },
@@ -1193,21 +1268,24 @@ async function confirmCreateFolder() {
   isShowCreateFolderDialog.value = false
 
   try {
-    let formatedPath = value
-    formatedPath = trimPath(formatedPath)
+    const folderName = trimPath(value)
+    if (!folderName) return
     const param = {
       // tcyun
       bucketName: configMap.value.bucketName,
       region: configMap.value.bucketConfig.Location,
-      key: currentPrefix.value.slice(1) + formatedPath + '/',
+      key: currentPrefix.value.slice(1) + folderName + '/',
       githubBranch: currentCustomDomain.value,
     }
+    const cache = cacheScope()
+    const folderPath = currentPrefix.value + folderName
     const res = await window.electron.triggerRPC<any>(
       IRPCActionType.MANAGE_CREATE_BUCKET_FOLDER,
       configMap.value.alias,
       param,
     )
     if (res) {
+      await invalidateBucketPaths(cache, [folderPath])
       message.success(t('pages.manage.bucket.createSuccess'))
     } else {
       message.error(t('pages.manage.bucket.createFailed'))
@@ -1308,34 +1386,66 @@ async function copyToClipboard(text: string) {
   virtualScrollerRef.value?.onCopied()
 }
 
-function handleDetectShiftKey(event: KeyboardEvent) {
-  if (event.key === 'Shift') {
-    if (event.type === 'keydown') {
-      isShiftKeyPress.value = true
-    } else if (event.type === 'keyup') {
-      isShiftKeyPress.value = false
+function onBucketKeydown(event: KeyboardEvent) {
+  if (
+    !tableActive.value ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    document.querySelector('[data-dialog-id], [role="menu"]:popover-open, [data-copy-menu]')
+  )
+    return
+  const target = event.target as HTMLElement | null
+  if (target && target !== document.body && target !== document.documentElement && !bucketPage.value?.contains(target))
+    return
+  const key = event.key.toLowerCase()
+  const command = event.ctrlKey || event.metaKey
+  if (command && key === 'f') {
+    event.preventDefault()
+    searchInput.value?.focus()
+    searchInput.value?.select()
+    return
+  }
+  if (!command && (key === 'f5' || key === 'f11')) {
+    event.preventDefault()
+    if (event.repeat) return
+    if (key === 'f11') toggleContentFullscreen()
+    else if (!isLoadingData.value) void forceRefreshFileList()
+    return
+  }
+  if (target?.closest('input:not([type="checkbox"]), textarea, select, [contenteditable="true"], [role="textbox"]')) {
+    if (target === searchInput.value && key === 'escape') {
+      searchText.value = ''
+      searchInput.value?.blur()
     }
+    return
   }
-
-  // F11 键切换全屏模式
-  if (event.key === 'F11' && event.type === 'keydown') {
-    event.preventDefault() // 阻止浏览器默认的全屏行为
-    toggleContentFullscreen()
-  }
+  if (command) {
+    if (key !== 'a' || event.shiftKey) return
+    setAllSelected(true)
+  } else if (key === 'escape') handleCancelCheck()
+  else if (key === 'f2' && selectedFileCount.value && isShowRenameFileIcon.value) {
+    handleBatchRenameFile()
+  } else if (key === 'delete' && selectedItems.value.length) {
+    if (!event.repeat) void handleBatchDeleteInfo()
+  } else if (key === 'backspace') {
+    if (currentPrefix.value !== configMap.value.baseDir && breadcrumbs.value.length > 1) {
+      void handleBreadcrumbClick(breadcrumbs.value.at(-2)!.index)
+    }
+  } else if (key === ' ' && selectedItems.value.length === 1 && !target?.closest('button, input, [role="button"]')) {
+    void handleClickFile(selectedItems.value[0])
+  } else return
+  event.preventDefault()
 }
 
-onBeforeMount(async () => {
-  document.addEventListener('keydown', handleDetectShiftKey)
-  document.addEventListener('keyup', handleDetectShiftKey)
-})
+onBeforeMount(() => document.addEventListener('keydown', onBucketKeydown))
 
 onBeforeUnmount(() => {
   unmounted = true
   viewGeneration++
   fileListings.dispose()
   downloadListings.dispose()
-  document.removeEventListener('keydown', handleDetectShiftKey)
-  document.removeEventListener('keyup', handleDetectShiftKey)
+  document.removeEventListener('keydown', onBucketKeydown)
   if (scrollTimeout) clearTimeout(scrollTimeout)
 })
 </script>

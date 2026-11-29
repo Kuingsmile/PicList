@@ -60,8 +60,18 @@ export function useBucketDeletion({
     if (isDeleting.value || isLoadingData.value || targets.length === 0) return
     const scope = deletionScope()
     try {
+      const preview = targets.slice(0, 8).map(item => (item.isDir ? item.key.replace(/\/+$/, '') + '/' : item.key))
+      const message = [
+        t('pages.manage.bucket.willDeleteMsg', { num: targets.length }),
+        ...(targets.some(item => item.isDir) ? [t('pages.manage.bucket.recursiveDeleteWarning')] : []),
+        '',
+        ...preview,
+        ...(targets.length > preview.length
+          ? [t('pages.manage.bucket.rename.more', { num: targets.length - preview.length })]
+          : []),
+      ].join('\n')
       const result = await confirm.confirm({
-        message: t('pages.manage.bucket.willDeleteMsg', { num: targets.length }),
+        message,
         title: t('pages.manage.bucket.notice'),
         confirmButtonText: t('common.confirm'),
         cancelButtonText: t('common.cancel'),

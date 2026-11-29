@@ -193,6 +193,11 @@ interface IUploadTask {
 
 interface IDownloadTask {
   id: string
+  downloadRoot?: string
+  downloadConflictPolicy?: 'overwrite' | 'rename' | 'skip'
+  retryCustomUrl?: string
+  retrySourceUrl?: string
+  retryable?: boolean
   sourceId?: string
   progress: number
   status: any

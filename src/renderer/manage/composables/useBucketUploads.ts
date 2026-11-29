@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import useMessage from '@/composables/useMessage'
 import type { SelectedFile } from '@/manage/composables/useBucketUploadSelection'
+import { type BucketCacheScope, invalidateBucketPaths } from '@/manage/services/bucketDatabase'
 import { saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
@@ -11,13 +12,16 @@ import { IRPCActionType } from '#/constants/rpcActions'
 import { isUrl as isValidUrl } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
 interface BucketUploadOptions
-  extends Pick<BucketLocation, 'configMap' | 'currentPrefix' | 'currentCustomDomain'>, BucketViewLifecycle {}
+  extends Pick<BucketLocation, 'configMap' | 'currentPrefix' | 'currentCustomDomain'>, BucketViewLifecycle {
+  cacheScope: () => BucketCacheScope
+}
 export function useBucketUploads({
   configMap,
   currentPrefix,
   currentCustomDomain,
   getGeneration,
   isDisposed,
+  cacheScope,
 }: BucketUploadOptions) {
   const manageStore = useManageStore()
   const { t } = useI18n()
@@ -45,6 +49,7 @@ export function useBucketUploads({
 
   function captureUploadDestination() {
     return Object.freeze({
+      cache: cacheScope(),
       rename: {
         timestampRename: manageStore.config.settings.timestampRename,
         randomStringRename: manageStore.config.settings.randomStringRename,
@@ -78,7 +83,14 @@ export function useBucketUploads({
         aclForUpload: destination.aclForUpload,
       })
     }
-    window.electron.sendRPC(IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE, destination.alias, { fileArray })
+    const paths = fileArray.map(file => file.key)
+    // Let the staging panel clear as soon as the batch is submitted. Even a failed batch can have successful files.
+    void window.electron
+      .triggerRPC<boolean>(IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE, destination.alias, { fileArray })
+      .catch(() => {
+        if (!isDisposed()) message.error(t('pages.upload.uploadFailed'))
+      })
+      .finally(() => invalidateBucketPaths(destination.cache, paths))
   }
 
   function showUrlDialog() {

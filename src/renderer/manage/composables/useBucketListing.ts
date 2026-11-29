@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import useConfirm from '@/composables/useConfirm'
 import useMessage from '@/composables/useMessage'
-import { fileCacheDbInstance } from '@/manage/services/bucketDatabase'
+import { bucketListingsChanged, fileCacheDbInstance, type IFileCache } from '@/manage/services/bucketDatabase'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, ISortTypeList } from '@/manage/types/bucket'
 import type { BucketLocation } from '@/manage/types/bucket'
@@ -13,6 +13,8 @@ import { IRPCActionType } from '#/constants/rpcActions'
 import { type DeleteResult, removeDeletedEntries } from '#/deletion'
 import type { ListingRequest, ListingResult } from '#/listing'
 import { getRawData } from '#/utils/rawData'
+const CACHE_TTL_MS = 5 * 60 * 1000
+
 interface BucketListingOptions extends BucketLocation {
   isDisposed: () => boolean
   invalidateListings: () => void
@@ -59,6 +61,7 @@ export function useBucketListing({
   const isFindingNewest = ref(false)
   const scannedItemCount = ref(0)
   let listingOperation = 0
+  let openedListing = ''
   let inventoryScope = ''
   let emptyTerminalMarker = ''
 
@@ -91,13 +94,14 @@ export function useBucketListing({
     return JSON.stringify([listingIdentity('files', configMap.value.prefix), currentCustomDomain.value])
   }
 
-  async function resetParam(force: boolean = false) {
+  async function resetParam(force = false, afterMutation = false) {
     if (isDisposed()) return
     if (force && paging.value && allPagesLoaded.value && inventoryScope === currentInventoryScope()) {
-      loadNewestFiles()
+      loadNewestFiles(afterMutation)
       return
     }
-    invalidateListings()
+    if (afterMutation) fileListings.cancel()
+    else invalidateListings()
     listingOperation++
     isShowLoadingPage.value = true
     loadingPage.value = null
@@ -107,19 +111,22 @@ export function useBucketListing({
     pageMarkers.splice(0, pageMarkers.length, '')
     lastPageNumber.value = null
     currentPrefix.value = configMap.value.prefix
+    openedListing = getTableKeyOfDb()
     const request = fileListings.begin(listingIdentity('files'))
     currentPageNumber.value = 1
     currentPageFilesInfo.value = []
-    selectedKeys.clear()
-    onReset()
-    searchText.value = ''
-    closeUrlDialog()
+    if (!afterMutation) {
+      selectedKeys.clear()
+      onReset()
+      searchText.value = ''
+      closeUrlDialog()
+    }
     sortAscending.value = localStorage.getItem('sortAscending') !== 'false'
     if (!isAutoRefresh.value && !force && !paging.value) {
       const cachedData = await searchExistFileList()
       if (!fileListings.isCurrent(request)) return
-      if (cachedData.length > 0) {
-        currentPageFilesInfo.value = cachedData[0].value.fullList
+      if (cachedData) {
+        currentPageFilesInfo.value = cachedData
         const sortType = (localStorage.getItem('sortType') as ISortTypeList) || 'init'
         sortFile(sortType, false)
         isShowLoadingPage.value = false
@@ -132,6 +139,7 @@ export function useBucketListing({
       if (!res || !fileListings.isCurrent(request)) return
       if (res.success) {
         currentPageFilesInfo.value = res.fullList
+        pruneSelection(res.fullList)
         const sortType = (localStorage.getItem('sortType') as ISortTypeList) || 'init'
         sortFile(sortType, false)
         if (!updatePagination(1, res)) message.error(t('pages.manage.bucket.getFileListFailed'))
@@ -267,8 +275,9 @@ export function useBucketListing({
     loadNewestFiles()
   }
 
-  function loadNewestFiles() {
-    invalidateListings()
+  function loadNewestFiles(afterMutation = false) {
+    if (afterMutation) fileListings.cancel()
+    else invalidateListings()
     listingOperation++
     const request = fileListings.begin(listingIdentity('files'))
     const scope = currentInventoryScope()
@@ -278,7 +287,7 @@ export function useBucketListing({
     loadingPage.value = null
     isFindingNewest.value = true
     scannedItemCount.value = 0
-    closeUrlDialog()
+    if (!afterMutation) closeUrlDialog()
     try {
       fileListings.subscribe(request, data => {
         appendListingItems(files, data.items)
@@ -287,13 +296,16 @@ export function useBucketListing({
           isLoadingData.value = false
           isFindingNewest.value = false
           if (data.success) {
-            selectedKeys.clear()
+            if (afterMutation) pruneSelection(files)
+            else selectedKeys.clear()
             allPageFiles.value = files
             inventoryScope = scope
             currentPageNumber.value = 1
-            searchText.value = ''
-            sortAscending.value = false
-            sortFile('time', false)
+            if (!afterMutation) {
+              searchText.value = ''
+              sortAscending.value = false
+            }
+            sortFile(afterMutation ? currentSortType.value : 'time', false)
             if (files.some(item => !item.isDir) && !files.some(item => fileDate(item) !== undefined)) {
               message.info(t('pages.manage.bucket.newestTimeUnavailable'))
             }
@@ -321,8 +333,13 @@ export function useBucketListing({
       allPageFiles.value = removeDeletedEntries(allPageFiles.value, result)
       showInventoryPage(currentPageNumber.value)
     } else currentPageFilesInfo.value = removeDeletedEntries(currentPageFilesInfo.value, result)
+    pruneSelection(allPageFiles.value ?? currentPageFilesInfo.value)
+  }
+
+  function pruneSelection(files: BucketFile[]) {
+    if (!selectedKeys.size) return
     const missing = new Set(selectedKeys)
-    for (const item of allPageFiles.value ?? currentPageFilesInfo.value) missing.delete(item.key)
+    for (const item of files) missing.delete(item.key)
     for (const key of missing) selectedKeys.delete(key)
   }
 
@@ -383,7 +400,7 @@ export function useBucketListing({
     isLoadingData.value = true
     try {
       const param = listingParams(request)
-      const cacheTarget = { provider: request.provider, key: getTableKeyOfDb() }
+      const cacheTarget = { provider: request.provider, key: getTableKeyOfDb(), context: cacheContext() }
       sortFile((localStorage.getItem('sortType') as ISortTypeList) || 'init', false)
       fileListings.subscribe(request, data => {
         if (data.items.length) currentPageFilesInfo.value = currentPageFilesInfo.value.concat(data.items)
@@ -394,6 +411,7 @@ export function useBucketListing({
           const sortType = (localStorage.getItem('sortType') as ISortTypeList) || 'init'
           sortFile(sortType, false)
           if (data.success) {
+            pruneSelection(currentPageFilesInfo.value)
             void cacheFileList(cacheTarget, currentPageFilesInfo.value)
             message.success(t('pages.manage.bucket.getFileListSuccess'))
           } else if (data.phase !== 'cancelled') {
@@ -460,22 +478,53 @@ export function useBucketListing({
     return `${alias}@${bucketName}@${prefix}`
   }
 
+  function cacheContext() {
+    return window.node.crypto.createHash(
+      'sha256',
+      JSON.stringify([
+        manageStore.config.picBed[configMap.value.alias],
+        currentCustomDomain.value,
+        configMap.value.baseDir,
+        configMap.value.webPath,
+        configMap.value.cdnUrl,
+        configMap.value.bucketConfig,
+      ]),
+    )
+  }
+
+  bucketListingsChanged.on(({ provider, keys }) => {
+    if (
+      !isDisposed() &&
+      provider === currentPicBedName.value &&
+      openedListing === getTableKeyOfDb() &&
+      keys.has(openedListing)
+    ) {
+      void resetParam(true, true)
+    }
+  })
+
   async function searchExistFileList() {
     try {
-      const table = fileCacheDbInstance.table(currentPicBedName.value)
-      return await table.where('key').equals(getTableKeyOfDb()).toArray()
+      const table = fileCacheDbInstance.table<IFileCache>(currentPicBedName.value)
+      const entry = await table.get(getTableKeyOfDb())
+      if (!entry?.cachedAt) return
+      const age = Date.now() - entry.cachedAt
+      if (age >= 0 && age < CACHE_TTL_MS && entry.context === cacheContext() && Array.isArray(entry.value?.fullList)) {
+        return entry.value.fullList as BucketFile[]
+      }
     } catch {
       // A cache failure is a miss so remote storage remains accessible.
       console.warn('Failed to read the bucket file cache')
-      return []
     }
   }
 
-  async function cacheFileList(target: { provider: string; key: string }, files: any[]) {
+  async function cacheFileList(target: { provider: string; key: string; context: string }, files: any[]) {
     try {
       const table = fileCacheDbInstance.table(target.provider)
       await table.put({
         key: target.key,
+        context: target.context,
+        cachedAt: Date.now(),
         value: { fullList: files },
       })
     } catch {

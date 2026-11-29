@@ -1,3 +1,4 @@
+import { createEventHook } from '@vueuse/core'
 import Dexie, { Table } from 'dexie'
 
 /*
@@ -12,6 +13,8 @@ import Dexie, { Table } from 'dexie'
 
 export interface IFileCache {
   key: string
+  cachedAt?: number
+  context?: string
   value: any
 }
 
@@ -77,3 +80,29 @@ export class FileCacheDb extends Dexie {
 }
 
 export const fileCacheDbInstance = new FileCacheDb()
+export const bucketListingsChanged = createEventHook<{ provider: string; keys: Set<string> }>()
+
+export interface BucketCacheScope {
+  provider: string
+  bucketKey: string
+}
+
+// Creating a nested object may also create a visible folder in any ancestor listing.
+export async function invalidateBucketPaths(scope: BucketCacheScope, paths: string[]) {
+  const keys = new Set<string>()
+  for (const path of paths) {
+    let prefix = path.slice(0, path.lastIndexOf('/') + 1)
+    while (prefix && !keys.has(scope.bucketKey + prefix)) {
+      keys.add(scope.bucketKey + prefix)
+      prefix = prefix.slice(0, prefix.slice(0, -1).lastIndexOf('/') + 1)
+    }
+  }
+  const deletion = fileCacheDbInstance.table(scope.provider).bulkDelete([...keys])
+  // Cancel any stale in-flight listing before it can write back to this cache.
+  void bucketListingsChanged.trigger({ provider: scope.provider, keys })
+  try {
+    await deletion
+  } catch {
+    console.warn('Failed to invalidate the bucket file cache')
+  }
+}

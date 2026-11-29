@@ -9,14 +9,6 @@ export interface SelectedFile {
   relativePath?: string
 }
 
-interface SelectionRow {
-  fullPath: string
-  name: string
-  isFolder: boolean
-  fileSize: number
-  filesList: SelectedFile[]
-}
-
 export function useBucketUploadSelection() {
   const isDragover = ref(false)
   const uploadPanelFilesList = ref<SelectedFile[]>([])
@@ -24,25 +16,24 @@ export function useBucketUploadSelection() {
   const isLoadingUploadPanelFiles = computed(() => pendingDrops.value > 0)
   let generation = 0
 
-  const tableData = computed(() => {
-    const rows = new Map<string, SelectionRow>()
-    for (const file of uploadPanelFilesList.value) {
-      const parts = (file.relativePath || file.name).split('/')
-      let fullPath = file.path
-      for (let i = 1; i < parts.length; i++) fullPath = window.node.path.dirname(fullPath)
-      const row: SelectionRow = rows.get(fullPath) ?? {
-        fullPath,
-        name: parts[0],
-        isFolder: parts.length > 1,
-        fileSize: 0,
-        filesList: [],
-      }
-      row.filesList.push(file)
-      row.fileSize += file.size
-      rows.set(fullPath, row)
+  function removeFile(path: string) {
+    uploadPanelFilesList.value = uploadPanelFilesList.value.filter(file => file.path !== path)
+  }
+
+  function selectedFile(file: File): SelectedFile {
+    return {
+      path: window.electron.showFilePath(file),
+      name: file.name,
+      size: file.size,
+      relativePath: file.webkitRelativePath,
     }
-    return [...rows.values()]
-  })
+  }
+
+  function addFolder(event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    addFiles(Array.from(input.files ?? [], selectedFile))
+    input.value = ''
+  }
 
   function addFiles(files: SelectedFile[]) {
     const seen = new Set(uploadPanelFilesList.value.map(file => file.path))
@@ -102,10 +93,16 @@ export function useBucketUploadSelection() {
     const current = generation
     pendingDrops.value++
     try {
+      if (!event.dataTransfer.items.length) {
+        addFiles(Array.from(event.dataTransfer.files, selectedFile))
+        return
+      }
       const groups = await Promise.all(
         Array.from(event.dataTransfer.items, item => {
-          const entry = item.webkitGetAsEntry()
-          return entry ? readEntry(entry, item.getAsFile()) : []
+          const entry = item.webkitGetAsEntry?.()
+          const file = item.getAsFile()
+          if (entry) return readEntry(entry, file)
+          return file ? [selectedFile(file)] : []
         }),
       )
       if (current === generation) addFiles(groups.flat())
@@ -122,7 +119,8 @@ export function useBucketUploadSelection() {
 
   return {
     isDragover,
-    tableData,
+    addFolder,
+    removeFile,
     uploadPanelFilesList,
     isLoadingUploadPanelFiles,
     openFileSelectDialog,

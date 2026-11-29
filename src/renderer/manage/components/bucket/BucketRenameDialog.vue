@@ -4,7 +4,7 @@
     width="720px"
     height="auto"
     max-height="88vh"
-    :title="isSingleRename ? t('pages.manage.bucket.renameFile') : t('pages.manage.bucket.batchRename')"
+    :title="t('pages.manage.bucket.batchRename')"
     :description="scopeText"
   >
     <div class="flex flex-col gap-4 p-5">
@@ -37,7 +37,6 @@
       </div>
 
       <CustomSwitch
-        v-if="!isSingleRename"
         v-model="isRenameIncludeExt"
         small
         tighter
@@ -102,8 +101,7 @@
 
 <script setup lang="ts">
 import { ArrowRightIcon, ListChecksIcon } from '@lucide/vue'
-import { escapeRegExp } from 'lodash-es'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import BulkChangePreview from '@/components/BulkChangePreview.vue'
@@ -114,36 +112,32 @@ import CustomSwitch from '@/components/common/CustomSwitch.vue'
 import PlaceholderTable from '@/components/common/PlaceholderTable.vue'
 import { useBulkChanges } from '@/composables/useBulkChanges'
 import useMessage from '@/composables/useMessage'
-import { fileCacheDbInstance } from '@/manage/services/bucketDatabase'
+import { type BucketCacheScope, invalidateBucketPaths } from '@/manage/services/bucketDatabase'
 import type { BucketFile } from '@/manage/types/bucket'
-import { matchFileName, replaceFileName, splitFileName } from '@/manage/utils/fileName'
+import { matchFileName, replaceFileName } from '@/manage/utils/fileName'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const PREVIEW_LIMIT = 50
 
-const { configMap, provider, selectedItems, currentPageFilesInfo } = defineProps<{
+const { configMap, provider, selectedItems, currentPageFilesInfo, cacheScope } = defineProps<{
   configMap: Record<string, any>
   provider: string
   selectedItems: BucketFile[]
   currentPageFilesInfo: BucketFile[]
+  cacheScope: () => BucketCacheScope
 }>()
-const emit = defineEmits<{ renamed: [] }>()
 const { t } = useI18n()
 const message = useMessage()
-let disposed = false
+let cache: BucketCacheScope
 const isShowBatchRenameDialog = ref(false)
 
 const bulkChanges = useBulkChanges(async snapshot => {
   if (!snapshot.outcomes.some(item => item.attempts > 0)) return
-  const context = snapshot.plan.items[0].context
-  await fileCacheDbInstance
-    .table(context.provider)
-    .where('key')
-    .startsWith(context.accountId + '@' + context.bucketName + '@')
-    .delete()
-  if (!disposed && configMap.alias === context.accountId && configMap.bucketName === context.bucketName) {
-    emit('renamed')
-  }
+  const paths = snapshot.plan.items.flatMap(item => [item.source, item.target])
+  await invalidateBucketPaths(
+    cache,
+    paths.map(path => '/' + path.replace(/^\/+/, '')),
+  )
 })
 const { building } = bulkChanges
 
@@ -152,10 +146,6 @@ const batchRenameMatch = ref('')
 const batchRenameReplace = ref('')
 
 const isRenameIncludeExt = ref(false)
-
-const isSingleRename = ref(false)
-
-const itemToBeRenamed = ref({} as any)
 
 const showFormatInfo = ref(false)
 
@@ -197,7 +187,8 @@ const advancedRenameTitleList = computed(() => ({
 function handleBatchRenameFile() {
   if (bulkChanges.reopen() || building.value) return
   batchRenameMatch.value = ''
-  isSingleRename.value = false
+  batchRenameReplace.value = ''
+  isRenameIncludeExt.value = false
   showFormatInfo.value = false
   isShowBatchRenameDialog.value = true
 }
@@ -207,7 +198,6 @@ const renamePool = computed(() =>
 )
 
 const scopeText = computed(() => {
-  if (isSingleRename.value) return itemToBeRenamed.value?.fileName ?? ''
   return selectedItems.length
     ? t('pages.manage.bucket.rename.scopeSelected', { num: renamePool.value.length })
     : t('pages.manage.bucket.rename.scopeAll', { num: renamePool.value.length })
@@ -222,7 +212,7 @@ const isValidPattern = computed(() => {
   }
 })
 
-const matchedFilesNumber = computed(() => {
+const renameTargets = computed(() => {
   if (!batchRenameMatch.value || !isValidPattern.value) {
     return [] as any[]
   }
@@ -231,13 +221,8 @@ const matchedFilesNumber = computed(() => {
   )
 })
 
-const renameTargets = computed(() => {
-  if (!isValidPattern.value) return [] as any[]
-  return isSingleRename.value ? [itemToBeRenamed.value] : matchedFilesNumber.value
-})
-
 const previewRows = computed(() => {
-  const pattern = batchRenameMatch.value || (isSingleRename.value ? '.+' : '')
+  const pattern = batchRenameMatch.value
   if (!pattern) return []
   return renameTargets.value.slice(0, PREVIEW_LIMIT).map((item, index) => {
     const to = renameTo(item.fileName, pattern, index)
@@ -254,7 +239,7 @@ function renameTo(fileName: string, pattern: string, index: number) {
 
 async function BatchRename() {
   if (building.value) return
-  const pattern = batchRenameMatch.value || (isSingleRename.value ? '.+' : '')
+  const pattern = batchRenameMatch.value
   if (!pattern) {
     message.error(t('pages.manage.bucket.inputPatternMsg'))
     return
@@ -265,7 +250,7 @@ async function BatchRename() {
     message.error(t('common.bulk.invalidPattern'))
     return
   }
-  const matched = isSingleRename.value ? [itemToBeRenamed.value] : matchedFilesNumber.value
+  const matched = renameTargets.value
   if (!matched.length) {
     message.error(t('pages.manage.bucket.noMatchedFile'))
     return
@@ -281,6 +266,7 @@ async function BatchRename() {
     bucketName: configMap.bucketName || '',
     region: configMap.bucketConfig?.Location || '',
   }
+  cache = cacheScope()
   if (await bulkChanges.preview(IRPCActionType.BULK_PREVIEW_REMOTE_RENAME, context, items)) {
     isShowBatchRenameDialog.value = false
   } else {
@@ -288,17 +274,5 @@ async function BatchRename() {
   }
 }
 
-function handleRenameFile(item: any) {
-  if (bulkChanges.reopen() || building.value) return
-  batchRenameMatch.value = `^${escapeRegExp(splitFileName(item.fileName).baseName)}$`
-  isSingleRename.value = true
-  isRenameIncludeExt.value = false
-  showFormatInfo.value = false
-  itemToBeRenamed.value = item
-  isShowBatchRenameDialog.value = true
-}
-onBeforeUnmount(() => {
-  disposed = true
-})
-defineExpose({ openBatch: handleBatchRenameFile, openFile: handleRenameFile })
+defineExpose({ openBatch: handleBatchRenameFile })
 </script>

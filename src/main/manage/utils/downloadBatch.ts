@@ -14,6 +14,7 @@ import {
   type DownloadTransfer,
   resolveDownloadPath,
 } from './downloadFile'
+import { rememberDownload, retryDownloadId } from './downloadRetry'
 import type { ManageLogger } from './logger'
 
 // Download errors can contain signed URLs, credentials or response bodies. Keep
@@ -36,7 +37,7 @@ interface DownloadContext {
 const activeDownloads = new Map<string, Promise<boolean>>()
 
 export async function scheduleDownloadBatch(
-  config: IStringKeyMap,
+  config: IStringKeyMap & { [retryDownloadId]?: string },
   logger: ManageLogger,
   download: (item: IStringKeyMap, context: DownloadContext) => Promise<void>,
   relativeName: (item: IStringKeyMap) => string = item => item.fileName,
@@ -44,7 +45,7 @@ export async function scheduleDownloadBatch(
   const store = UpDownTaskQueue.getInstance()
   const accountId = transferAccountId(config.provider, config.accountId)
   const jobs = (config.fileArray as IStringKeyMap[]).map(item => {
-    const id = randomUUID()
+    const id = config[retryDownloadId] ?? randomUUID()
     const sourceId = JSON.stringify([
       accountId,
       item.bucketName,
@@ -76,6 +77,7 @@ export async function scheduleDownloadBatch(
     const identity = JSON.stringify([sourceId, task.targetFilePath])
     const existing = activeDownloads.get(identity)
     if (existing) return existing
+    rememberDownload(task, config, item)
     store.addDownloadTask(task)
     let result: Awaited<ReturnType<typeof downloadToFile>> | undefined
     let failure: ReturnType<typeof downloadError> | undefined

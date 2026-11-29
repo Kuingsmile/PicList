@@ -58,6 +58,15 @@
         </div>
       </div>
 
+      <input ref="folderInput" type="file" webkitdirectory multiple hidden @change="addFolder" />
+      <CustomButton
+        type="secondary"
+        :icon="FolderIcon"
+        :text="t('pages.manage.bucket.chooseFolder')"
+        class="self-start"
+        @click="folderInput?.click()"
+      />
+
       <!-- Staged files -->
       <section
         v-if="hasStaged"
@@ -100,37 +109,37 @@
           </div>
         </div>
         <VirtualScroller
-          :items="sortedFiles"
+          :items="uploadPanelFilesList"
+          key-field="path"
           :item-height="48"
           class="w-full px-2 pt-2"
-          :style="{ height: `${Math.min(200, sortedFiles.length * 48 + 8)}px` }"
+          :style="{ height: `${Math.min(200, uploadPanelFilesList.length * 48 + 8)}px` }"
           view-mode="list"
         >
           <template #default="{ item }">
             <div class="flex h-[42px] w-full items-center gap-3 rounded-lg px-2 hover:bg-accent/5">
               <span
-                class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md"
-                :class="item.isFolder ? 'bg-accent/10 text-accent' : 'bg-bg-tertiary text-secondary'"
+                class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-bg-tertiary text-secondary"
                 aria-hidden="true"
               >
-                <FolderIcon v-if="item.isFolder" :size="16" />
-                <FileIcon v-else :size="16" />
+                <FileIcon :size="16" />
               </span>
               <div class="min-w-0 flex-1">
-                <p class="m-0 truncate text-sm font-medium text-main" :title="item.name">{{ item.name }}</p>
-                <p
-                  class="m-0 truncate text-xs text-tertiary"
-                  :class="{ 'font-mono text-[11px]': !item.isFolder }"
-                  :title="item.fullPath"
-                >
-                  {{
-                    item.isFolder
-                      ? t('pages.manage.bucket.filesInFolder', { num: item.filesList.length })
-                      : item.fullPath
-                  }}
+                <p class="m-0 truncate text-sm font-medium text-main" :title="item.path">
+                  {{ item.relativePath || item.name }}
                 </p>
+                <p class="m-0 truncate font-mono text-xs text-tertiary" :title="item.path">{{ item.path }}</p>
               </div>
-              <span class="shrink-0 text-xs text-secondary tabular-nums">{{ formatFileSize(item.fileSize) }}</span>
+              <span class="shrink-0 text-xs text-secondary tabular-nums">{{ formatFileSize(item.size) }}</span>
+              <button
+                type="button"
+                :class="taskActionClass"
+                :aria-label="t('pages.manage.bucket.removeStagedFile', { name: item.name })"
+                :disabled="preparingUpload"
+                @click="removeFile(item.path)"
+              >
+                <XIcon :size="16" />
+              </button>
             </div>
           </template>
         </VirtualScroller>
@@ -246,13 +255,16 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const {
   isDragover,
-  tableData,
+  addFolder,
+  removeFile,
   uploadPanelFilesList,
   isLoadingUploadPanelFiles,
   openFileSelectDialog,
   onDrop,
   clearTableData,
 } = useBucketUploadSelection()
+const folderInput = useTemplateRef('folderInput')
+defineExpose({ onDrop })
 const uploadDialog = useTemplateRef<HTMLDivElement>('uploadDialog')
 useDragEventListeners(uploadDialog)
 const activeUpLoadTab = ref('uploading')
@@ -260,7 +272,7 @@ const activeUpLoadTab = ref('uploading')
 const taskActionClass =
   'flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary transition-colors duration-fast hover:bg-accent/10 hover:text-accent focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50'
 
-const hasStaged = computed(() => tableData.value.length > 0 || isLoadingUploadPanelFiles.value)
+const hasStaged = computed(() => uploadPanelFilesList.value.length > 0 || isLoadingUploadPanelFiles.value)
 
 const stagedSize = computed(() =>
   uploadPanelFilesList.value.reduce((total: number, item: any) => total + (Number(item.size) || 0), 0),
@@ -291,11 +303,6 @@ function taskReason(item: IUploadTask) {
   return reason ? t(`pages.manage.bucket.uploadFailure.${reason}`) : undefined
 }
 
-const sortedFiles = computed(() =>
-  [...tableData.value].sort(
-    (a, b) => Number(b.isFolder) - Number(a.isFolder) || b.filesList.length - a.filesList.length,
-  ),
-)
 const preparingUpload = ref(false)
 async function uploadFiles() {
   if (preparingUpload.value || isLoadingUploadPanelFiles.value) return

@@ -1,5 +1,7 @@
 import { checkpointSource, isRecord, retainTaskHistory } from '~/services/taskCheckpoint'
 
+import { downloadRetryParams } from '../utils/downloadRetry'
+
 export interface ManagementCheckpoint {
   uploadTaskQueue: IUploadTask[]
   downloadTaskQueue: IDownloadTask[]
@@ -10,6 +12,10 @@ const terminalStatuses = ['uploaded', 'downloaded', 'failed', 'canceled']
 export const isTerminalManagementTask = (status: string) => terminalStatuses.includes(status)
 const stringFields = [
   'sourceId',
+  'downloadRoot',
+  'downloadConflictPolicy',
+  'retryCustomUrl',
+  'retrySourceUrl',
   'sourceFileName',
   'sourceFilePath',
   'targetFilePath',
@@ -111,6 +117,7 @@ export function decodeManagementCheckpoint(value: unknown, legacy: boolean): Man
           // Give legacy history without numeric timestamps a bounded lifetime.
           restored.completedAt ??= Date.now()
         }
+        if (!upload) restored.retryable = !!downloadRetryParams(restored)
         return restored
       }),
     )

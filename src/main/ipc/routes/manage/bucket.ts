@@ -65,6 +65,7 @@ export default [
   },
   {
     action: IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE,
+    type: IRPCType.INVOKE,
     handler: async (_: IIPCEvent, args: [currentPicBed: string, param: IStringKeyMap]) => {
       return (await getManageApi(args[0])).uploadBucketFile(args[1])
     },

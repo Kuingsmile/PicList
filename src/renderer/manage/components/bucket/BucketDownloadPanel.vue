@@ -72,6 +72,27 @@
           >
             <XIcon :size="16" aria-hidden="true" />
           </button>
+          <button
+            v-else-if="item.status === 'downloaded' && item.targetFilePath"
+            v-tooltip="t('pages.manage.bucket.showInFolder')"
+            type="button"
+            :class="taskActionClass"
+            :aria-label="t('pages.manage.bucket.showInFolder')"
+            @click="emit('reveal', item)"
+          >
+            <FolderOpenIcon :size="16" />
+          </button>
+          <button
+            v-else-if="['failed', 'canceled'].includes(item.status)"
+            type="button"
+            :class="taskActionClass"
+            :disabled="!item.retryable || retrying.has(item.id)"
+            :title="t(item.retryable ? 'pages.manage.bucket.retryDownload' : 'pages.manage.bucket.retryUnavailable')"
+            :aria-label="t('pages.manage.bucket.retryDownload')"
+            @click="emit('retry-task', item.id)"
+          >
+            <RotateCcwIcon :size="16" />
+          </button>
         </template>
       </TransferTaskList>
     </div>
@@ -104,13 +125,19 @@ import CustomModal from '@/components/common/CustomModal.vue'
 import TransferTaskList from '@/manage/components/bucket/TransferTaskList.vue'
 
 const isShowDownloadPanel = defineModel<boolean>('visible', { required: true })
-const { tasks: downloadTaskList } = defineProps<{ tasks: IDownloadTask[]; failed: boolean }>()
+const { tasks: downloadTaskList } = defineProps<{
+  tasks: IDownloadTask[]
+  failed: boolean
+  retrying: ReadonlySet<string>
+}>()
 const emit = defineEmits<{
   refresh: []
   copy: []
   'clear-finished': []
   'clear-all': []
   'open-folder': []
+  reveal: [item: IDownloadTask]
+  'retry-task': [id: string]
   'cancel-task': [id: string]
 }>()
 const { t } = useI18n()
@@ -140,6 +167,7 @@ const visibleTasks = computed(() =>
 )
 
 function taskReason(item: IDownloadTask) {
+  if (['failed', 'canceled'].includes(item.status) && !item.retryable) return t('pages.manage.bucket.retryUnavailable')
   return item.response?.reason === 'interrupted' ? t('pages.manage.bucket.downloadInterrupted') : undefined
 }
 </script>

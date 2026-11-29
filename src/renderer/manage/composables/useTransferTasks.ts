@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { computed, reactive, type Ref } from 'vue'
 
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -6,17 +6,15 @@ import { useTransferTaskList } from './useTransferTaskList'
 
 interface TransferTaskOptions {
   tableActive: Ref<boolean>
-  layoutStyle: Ref<'grid' | 'table'>
-  isShowUploadPanel: Ref<boolean>
-  isShowDownloadPanel: Ref<boolean>
   uploadTaskList: Ref<IUploadTask[]>
   downloadTaskList: Ref<IDownloadTask[]>
   downloadDir: () => string
+  onDownloadRetryFailed: () => void
   onSuccess: (action: 'copy' | 'delete') => void
 }
 
 export function useTransferTasks(options: TransferTaskOptions) {
-  const { tableActive, layoutStyle, isShowUploadPanel, isShowDownloadPanel, uploadTaskList, downloadTaskList } = options
+  const { tableActive, uploadTaskList, downloadTaskList } = options
 
   async function cancelUploadTask(id: string) {
     if (await window.electron.triggerRPC<boolean>(IRPCActionType.MANAGE_CANCEL_UPLOAD_TASK, id)) {
@@ -32,17 +30,35 @@ export function useTransferTasks(options: TransferTaskOptions) {
     }
   }
 
-  const uploadTasks = useTransferTaskList(
-    'upload',
-    uploadTaskList,
-    () => tableActive.value && (layoutStyle.value === 'table' || isShowUploadPanel.value),
-  )
+  const retryingDownloads = reactive(new Set<string>())
+  async function retryDownloadTask(id: string) {
+    if (retryingDownloads.has(id)) return
+    retryingDownloads.add(id)
+    try {
+      if (!(await window.electron.triggerRPC<boolean>(IRPCActionType.MANAGE_RETRY_DOWNLOAD_TASK, id)))
+        options.onDownloadRetryFailed()
+    } catch {
+      options.onDownloadRetryFailed()
+    } finally {
+      retryingDownloads.delete(id)
+    }
+  }
 
-  const downloadTasks = useTransferTaskList(
-    'download',
-    downloadTaskList,
-    () => tableActive.value && isShowDownloadPanel.value,
-  )
+  function revealDownload(task: IDownloadTask) {
+    if (task.status === 'downloaded' && task.targetFilePath)
+      window.electron.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, task.targetFilePath)
+  }
+
+  const uploadTasks = useTransferTaskList('upload', uploadTaskList, () => tableActive.value)
+
+  const downloadTasks = useTransferTaskList('download', downloadTaskList, () => tableActive.value)
+
+  function summarize(tasks: (IUploadTask | IDownloadTask)[]) {
+    const active = tasks.filter(task => ['uploading', 'downloading', 'paused', 'queuing'].includes(task.status))
+    if (!active.length) return ''
+    const percent = Math.round(active.reduce((sum, task) => sum + (task.progress || 0), 0) / active.length)
+    return `${active.length} · ${percent}%`
+  }
 
   async function handleCopyUploadingTaskInfo() {
     await window.electron.clipboard.writeText(JSON.stringify(uploadTaskList.value, null, 2))
@@ -81,8 +97,13 @@ export function useTransferTasks(options: TransferTaskOptions) {
   return {
     uploadTasks,
     downloadTasks,
+    uploadBadge: computed(() => summarize(uploadTaskList.value)),
+    downloadBadge: computed(() => summarize(downloadTaskList.value)),
     cancelUploadTask,
     cancelDownloadTask,
+    retryingDownloads,
+    retryDownloadTask,
+    revealDownload,
     handleCopyUploadingTaskInfo,
     handleDeleteUploadedTask,
     handleDeleteAllUploadedTask,

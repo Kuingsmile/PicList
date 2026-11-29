@@ -121,7 +121,9 @@
                 :aria-describedby="previewId"
                 @focus="emit('preview', item, $event.currentTarget as Element)"
                 @blur="emit('previewEnd')"
-                @click.stop="emit('open', item, index)"
+                @click.stop="
+                  selectRangeOnName && $event.shiftKey ? selectRow(item, index, $event) : emit('open', item, index)
+                "
                 @dblclick.stop
               >
                 <span
@@ -157,7 +159,12 @@
             </td>
           </template>
         </tr>
-        <slot v-else-if="loaded" :item :index />
+        <slot
+          v-else-if="loaded"
+          :item
+          :index
+          :select="(event: MouseEvent | KeyboardEvent) => selectRow(item, index, event, false)"
+        />
         <div v-else aria-busy="true" class="h-full rounded-lg border border-border bg-bg-secondary" />
       </template>
     </VirtualScroller>
@@ -176,7 +183,7 @@ defineSlots<{
   [cell: `cell-${string}`]: (props: { item: T; tabindex: number }) => unknown
   actions?: (props: { item: T; index: number; tabindex: number }) => unknown
   icon?: (props: { item: T }) => unknown
-  default?: (props: { item: T; index: number }) => unknown
+  default?: (props: { item: T; index: number; select: (event: MouseEvent | KeyboardEvent) => void }) => unknown
 }>()
 
 const {
@@ -193,6 +200,7 @@ const {
   label,
   actionsWidth = 144,
   previewId = '',
+  selectRangeOnName = false,
   resolveItem = undefined,
 } = defineProps<{
   items: readonly T[]
@@ -209,6 +217,7 @@ const {
   actionsWidth?: number
   resolveItem?: (item: T) => T | undefined
   previewId?: string
+  selectRangeOnName?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -254,9 +263,11 @@ function selectRange(index: number) {
   for (let i = Math.min(start, index); i <= Math.max(start, index); i++) emit('select', items[i], true)
 }
 
-function selectRow(item: T, index: number, event: MouseEvent, focus = true) {
-  if (event.shiftKey) selectRange(index)
-  else {
+function selectRow(item: T, index: number, event: MouseEvent | KeyboardEvent, focus = true) {
+  if (event.shiftKey) {
+    rangeAnchor.value ??= keyOf(item)
+    selectRange(index)
+  } else {
     rangeAnchor.value = keyOf(item)
     emit('select', item, !isSelected(item))
   }

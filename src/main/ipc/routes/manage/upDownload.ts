@@ -6,9 +6,11 @@ import fs from 'fs-extra'
 
 import type { TransferListKind } from '#/types/transferTasks'
 import { IRPCActionType, IRPCType } from '~/constants'
+import getManageApi from '~/manage'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import { transferScheduler } from '~/manage/transferScheduler'
 import { downloadFileFromUrl } from '~/manage/utils/common'
+import { downloadRetryParams, retryDownloadId } from '~/manage/utils/downloadRetry'
 
 function transferList(kind: TransferListKind, token: string) {
   if (!['upload', 'download'].includes(kind) || typeof token !== 'string' || !token || token.length > 128)
@@ -28,6 +30,24 @@ export default [
     action: IRPCActionType.MANAGE_UNWATCH_TRANSFER_TASKS,
     handler: async (event: IIPCEvent, [kind, token]: [TransferListKind, string]) =>
       transferList(kind, token).unsubscribe(event.sender, token),
+  },
+  {
+    action: IRPCActionType.MANAGE_RETRY_DOWNLOAD_TASK,
+    type: IRPCType.INVOKE,
+    handler: async (_: IIPCEvent, [id]: [string]) => {
+      const queue = UpDownTaskQueue.getInstance()
+      const task = queue.getDownloadTask(id)
+      if (!task || !['failed', 'canceled'].includes(task.status)) return false
+      const params = downloadRetryParams(task)
+      if (!params) return false
+      const api = await getManageApi(task.accountId)
+      if (api.currentPicBedConfig.picBedName !== task.provider || queue.getDownloadTask(id) !== task) return false
+      return api.downloadBucketFile({
+        ...params,
+        [retryDownloadId]: id,
+        maxDownloadFileCount: api.getConfig('settings.maxDownloadFileCount') || 5,
+      })
+    },
   },
   {
     action: IRPCActionType.MANAGE_CANCEL_DOWNLOAD_TASK,

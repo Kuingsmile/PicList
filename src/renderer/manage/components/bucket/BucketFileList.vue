@@ -1,5 +1,11 @@
 <template>
-  <div ref="bucketContainerRef" class="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden p-2">
+  <div
+    ref="bucketContainerRef"
+    class="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden p-2"
+    @keydown.space.capture="previewFocusedRow"
+    @contextmenu="openContextMenu"
+    @scroll.capture="closeContextMenu"
+  >
     <div
       v-if="filterList.length === 0 && isLoadingData"
       class="flex h-full w-full flex-col items-center justify-center gap-3"
@@ -32,6 +38,7 @@
       :view-mode="layoutStyle"
       :grid-breakpoints="gridBreakpoints"
       key-field="key"
+      select-range-on-name
       :label="configMap.bucketName || t('common.fileTable.name')"
       :is-selected="item => selectedKeys.has(item.key)"
       :sort-field="isLoadingData ? '' : currentSortType"
@@ -131,9 +138,10 @@
           <Trash2Icon :size="16" />
         </button>
       </template>
-      <template #default="{ item, index }">
+      <template #default="{ item, index, select }">
         <!-- Grid View -->
         <div
+          :data-file-index="index"
           class="group/card relative flex h-[calc(100%-8px)] w-full flex-col overflow-hidden rounded-lg border bg-bg-secondary shadow-sm transition-all duration-fast ease-apple hover:shadow-md"
           :class="
             selectedKeys.has(item.key) ? 'border-accent ring-2 ring-accent/40' : 'border-border hover:border-accent/60'
@@ -146,9 +154,9 @@
               role="button"
               tabindex="0"
               :aria-label="`${t('common.fileTable.open')}: ${item.fileName ?? ''}`"
-              @click="hasSelection ? emit('select', item, !selectedKeys.has(item.key)) : emit('open', item)"
+              @click="hasSelection || $event.shiftKey ? select($event) : emit('open', item)"
               @keydown.enter.prevent="emit('open', item)"
-              @keydown.space.prevent="emit('select', item, !selectedKeys.has(item.key))"
+              @keydown.shift.space.prevent="select($event)"
             >
               <!-- S3 PreSign Image -->
               <ImagePreSign
@@ -243,7 +251,7 @@
                 type="checkbox"
                 class="peer sr-only"
                 :aria-label="t('common.fileTable.selectFile', { name: item.fileName ?? '' })"
-                @change="emit('select', item, ($event.target as HTMLInputElement).checked)"
+                @click.prevent="select($event)"
               />
               <span
                 class="group/check flex h-[28px] w-[28px] items-center justify-center rounded-md bg-bg-secondary/90 shadow-sm backdrop-blur-sm transition-all duration-fast ease-apple peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent"
@@ -349,7 +357,7 @@
 
           <div
             class="flex min-w-0 shrink-0 cursor-pointer flex-col gap-0.5 border-t border-border-secondary px-3 py-2"
-            @click="emit('select', item, !selectedKeys.has(item.key))"
+            @click="select($event)"
           >
             <div class="flex min-w-0 items-center gap-2">
               <span v-tooltip.overflow="item.fileName" class="min-w-0 flex-1 truncate text-sm font-medium text-main">
@@ -376,6 +384,29 @@
         </div>
       </template>
     </FileCollection>
+    <div
+      ref="contextMenu"
+      popover="auto"
+      role="menu"
+      class="fixed inset-auto m-0 min-w-40 rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg"
+      @keydown.esc.stop="closeContextMenu"
+      @click="closeContextMenu"
+    >
+      <template v-if="contextItem">
+        <div class="max-w-52 truncate px-2 py-1 text-xs text-secondary">{{ contextItem.fileName }}</div>
+        <button
+          v-for="action in contextActions"
+          :key="action.label"
+          type="button"
+          role="menuitem"
+          :class="[copyMenuItemClass, 'block w-full disabled:opacity-40']"
+          :disabled="action.disabled"
+          @click="action.run()"
+        >
+          {{ action.label }}
+        </button>
+      </template>
+    </div>
   </div>
 </template>
 
@@ -475,6 +506,69 @@ watch(accountScope, () => {
   webdavThumbnails.value = makeWebdavCache()
   signedThumbnails.value = makeSignedCache()
 })
+const contextMenu = useTemplateRef('contextMenu')
+const contextItem = shallowRef<BucketFile>()
+const contextActions = computed(() => {
+  const item = contextItem.value
+  if (!item) return []
+  return [
+    { label: t('common.fileTable.open'), run: () => emit('open', item) },
+    ...(!item.isDir && isShowRenameFileIcon.value
+      ? [{ label: t('pages.manage.bucket.renameFile'), run: () => emit('rename', item) }]
+      : []),
+    {
+      label: t('common.fileTable.download'),
+      run: () => (item.isDir ? emit('download-folder', item) : emit('download', [item])),
+    },
+    ...(!item.isDir ? [{ label: t('common.copy'), run: () => emit('copy-text', item.url) }] : []),
+    { label: t('pages.manage.bucket.fileInfo'), run: () => emit('info', item) },
+    {
+      label: t('common.fileTable.delete'),
+      disabled: props.isDeleting || props.isLoadingData,
+      run: () => emit('delete', item),
+    },
+  ]
+})
+
+function previewFocusedRow(event: KeyboardEvent) {
+  const target = event.target as HTMLElement
+  if (
+    event.defaultPrevented ||
+    event.shiftKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    target.closest('input, button')
+  )
+    return
+  const row = target.closest<HTMLElement>('[data-file-index]')
+  const item = row && props.filterList[Number(row.dataset.fileIndex)]
+  if (!item) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) emit('open', item)
+}
+
+async function openContextMenu(event: MouseEvent) {
+  const row = (event.target as Element).closest<HTMLElement>('[data-file-index]')
+  const item = row && props.filterList[Number(row.dataset.fileIndex)]
+  const menu = contextMenu.value
+  if (!item || !menu) return
+  event.preventDefault()
+  contextItem.value = item
+  copyDropdownIndex.value = -1
+  await nextTick()
+  if (!menu.isConnected) return
+  menu.showPopover()
+  menu.style.left = Math.max(0, Math.min(event.clientX, window.innerWidth - menu.offsetWidth)) + 'px'
+  menu.style.top = Math.max(0, Math.min(event.clientY, window.innerHeight - menu.offsetHeight)) + 'px'
+  menu.querySelector('button')?.focus({ preventScroll: true })
+}
+
+function closeContextMenu() {
+  contextMenu.value?.hidePopover()
+}
+
 const copyDropdownIndex = ref(-1)
 
 const dropdownPositions = ref(new Map<number, { left: boolean; up: boolean }>())
@@ -628,6 +722,7 @@ function getDropdownStyle(index: number) {
 }
 watch([layoutStyle, filterList, tableDensity], resetCopyDropdown)
 function resetCopyDropdown() {
+  closeContextMenu()
   copyDropdownIndex.value = -1
 }
 function onCopied() {
