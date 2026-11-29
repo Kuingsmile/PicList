@@ -1,5 +1,4 @@
 import { ulid } from 'ulid'
-import { v4 as uuidv4 } from 'uuid'
 
 import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -56,7 +55,7 @@ export function renameFileNameWithCustomString(
       affixFileName
         ? window.node.path.basename(affixFileName, window.node.path.extname(affixFileName))
         : window.node.path.basename(oldName, window.node.path.extname(oldName)),
-    '{uuid}': () => uuidv4().replace(/-/g, ''),
+    '{uuid}': () => crypto.randomUUID().replace(/-/g, ''),
     '{ulid}': () => ulid(),
     '{timestamp}': () => date.getTime().toString(),
     '{timestampS}': () => Math.floor(date.getTime() / 1000).toString(),

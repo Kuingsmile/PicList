@@ -184,17 +184,18 @@ overrides:
   '@smithy/node-http-handler': ^4.14.2
   '@xmldom/xmldom@^0.8.0': ^0.8.15
   baseline-browser-mapping: ^2.11.39
+  busboy@^1.0.0: 1.6.0
+  fetch-blob@^3.0.0: 3.2.0
+  lodash-es@^4.0.0: 4.18.1
+  sharp@^0.35.0: 0.35.5
   electron-updater@6.8.11>lodash.isequal: '-'
   fetch-blob@3.2.0>node-domexception: '-'
   dpdm@4.3.0>glob: ^14.0.6
   app-builder-lib@26.18.0>minimatch: ^11.0.9
   webdav@5.11.0>minimatch: ^11.0.9
-  brace-expansion@^1.0.0: ^1.1.22
   brace-expansion@^2.0.0: ^2.1.8
   defu@^6.0.0: ^6.1.7
   fast-uri@^3.0.0: ^3.1.9
-  min-document@^2.0.0: ^2.19.2
-  picomatch@^2.0.0: ^2.3.2
   rollup@^4.0.0: ^4.68.8
   semver@^7.0.0: ^7.8.6
   source-map-js: ^1.2.4
@@ -261,7 +262,7 @@ importers:
         specifier: ^18.0.10
         version: 18.0.10
       electron-updater:
-        specifier: ^6.8.11
+        specifier: 6.8.11
         version: 6.8.11(patch_hash=3cfd18d60451b1699f01f42d3e1d0855e06248c5910bf743e5cecc6ad261a90c)(supports-color@7.2.0)
       fast-xml-parser:
         specifier: ^5.12.1
@@ -285,7 +286,7 @@ importers:
         specifier: 0.12.6
         version: 0.12.6
       lodash-es:
-        specifier: ^4.18.1
+        specifier: 4.18.1
         version: 4.18.1(patch_hash=daed4de9cb654548d376bedd5029c79314128241ca0b855f5d77ecb0b6365c38)
       marked:
         specifier: ^18.2.1
@@ -314,15 +315,9 @@ importers:
       ssh2-no-cpu-features:
         specifier: ^2.0.0
         version: 2.0.0
-      tunnel:
-        specifier: ^0.0.6
-        version: 0.0.6
       upyun:
         specifier: ^3.4.6
         version: 3.4.6(debug@4.4.3(supports-color@7.2.0))
-      uuid:
-        specifier: ^14.0.3
-        version: 14.0.3
       webdav:
         specifier: ^5.11.0
         version: 5.11.0
@@ -411,9 +406,6 @@ importers:
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
-      '@types/tunnel':
-        specifier: ^0.0.7
-        version: 0.0.7
       '@types/upyun':
         specifier: ^3.4.3
         version: 3.4.3
@@ -429,12 +421,6 @@ importers:
       baseline-browser-mapping:
         specifier: ^2.11.39
         version: 2.11.39
-      codemirror:
-        specifier: ^6.0.2
-        version: 6.0.2
-      compare-versions:
-        specifier: ^6.1.1
-        version: 6.1.1
       czg:
         specifier: ^1.14.0
         version: 1.14.0
@@ -483,9 +469,6 @@ importers:
       husky:
         specifier: ^9.1.7
         version: 9.1.7
-      js-yaml:
-        specifier: ^5.5.0
-        version: 5.5.0
       lint-staged:
         specifier: ^17.6.2
         version: 17.6.2
@@ -543,9 +526,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
-      tar:
-        specifier: ^7.5.23
-        version: 7.5.23
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -2268,9 +2248,6 @@ packages:
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
 
-  '@types/tunnel@0.0.7':
-    resolution: {integrity: sha512-VYKjZSmb2PvUwXoux4Gy4LAk7kzOB1ktkjyL4lxvpkqL2adgR+Qrh/yFyWluvJgIXWFicqs7XuzPI2NbTO/r3Q==}
-
   '@types/upyun@3.4.3':
     resolution: {integrity: sha512-iTZTvDxt1h4dmZeJnWsB7YeVRwTwEr8GE22LSKM3F464+4VnaUoIYtcwqkWnxEDPV97ZN3XA0BzSgCx84QR8jA==}
 
@@ -2835,9 +2812,6 @@ packages:
     resolution: {integrity: sha512-xxodCmBen3iy2i0WtAK8FlFNrRzjUqjRsMfho58xT/wvZU1YTM3fCnRjcy1gJPMepaRlgm/0e6w8SpWHpn3/cA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  codemirror@6.0.2:
-    resolution: {integrity: sha512-VhydHotNW5w1UGK0Qj96BwSk/Zqbp9WbnyK2W/eVMv4QyF41INRGpjUhFJY7/uDNuudSc33a/PKr4iDqRduvHw==}
-
   color-convert@2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
     engines: {node: '>=7.0.0'}
@@ -2866,9 +2840,6 @@ packages:
   compare-version@0.1.2:
     resolution: {integrity: sha512-pJDh5/4wrEnXX/VWRZvruAGHkzKdr46z11OlTPN+VrATlWWhSKewNCJ1futCO5C7eJB3nPMFZA1LeYtcFboZ2A==}
     engines: {node: '>=0.10.0'}
-
-  compare-versions@6.1.1:
-    resolution: {integrity: sha512-4hm4VPpIecmlg59CHXnRDnqGplJFrbLG4aFEl5vl6cK1u76ws3LLvX7ikFnTDl5vo39sjWD6AaDPYodJp/NNHg==}
 
   confbox@0.1.8:
     resolution: {integrity: sha512-RMtmw0iFkeR4YV+fUOSucriAQNb9g8zFR52MWCtl+cCZOFRNL6zeB395vPzFhEjjn4fMxXudmELnl/KF/WrK6w==}
@@ -7450,10 +7421,6 @@ snapshots:
   '@types/trusted-types@2.0.7':
     optional: true
 
-  '@types/tunnel@0.0.7':
-    dependencies:
-      '@types/node': 24.19.2
-
   '@types/upyun@3.4.3':
     dependencies:
       '@types/node': 24.19.2
@@ -8151,16 +8118,6 @@ snapshots:
     dependencies:
       convert-to-spaces: 2.0.1
 
-  codemirror@6.0.2:
-    dependencies:
-      '@codemirror/autocomplete': 6.20.4
-      '@codemirror/commands': 6.11.1
-      '@codemirror/language': 6.13.1
-      '@codemirror/lint': 6.9.8
-      '@codemirror/search': 6.7.2
-      '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.43.15
-
   color-convert@2.0.1:
     dependencies:
       color-name: 1.1.4
@@ -8183,8 +8140,6 @@ snapshots:
       esprima: 4.0.1
 
   compare-version@0.1.2: {}
-
-  compare-versions@6.1.1: {}
 
   confbox@0.1.8: {}
 

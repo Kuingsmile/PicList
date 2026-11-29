@@ -8,6 +8,18 @@
       "description": "Approve major upgrades in the Dependency Dashboard before creating PRs.",
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Review the pnpm patch before upgrading a patched dependency.",
+      "matchPackageNames": ["busboy", "electron-updater", "fetch-blob", "lodash-es", "sharp", "@img/sharp-wasm32"],
+      "dependencyDashboardApproval": true,
+      "rangeStrategy": "pin"
+    },
+    {
+      "description": "Upgrade Sharp and its matching WASM binary together.",
+      "matchPackageNames": ["sharp", "@img/sharp-wasm32"],
+      "groupName": "Sharp and its WASM binary",
+      "minimumGroupSize": 2
     }
   ]
 }

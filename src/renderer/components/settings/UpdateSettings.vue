@@ -166,8 +166,8 @@ import {
   RefreshCw,
   RotateCw,
 } from '@lucide/vue'
-import { compare } from 'compare-versions'
 import pkg from 'root/package.json'
+import lt from 'semver/functions/lt'
 import { type Component, computed, onBeforeUnmount, onWatcherCleanup, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -262,7 +262,7 @@ const clock = window.setInterval(() => {
 const relativeTimeFormat = computed(() => new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }))
 
 function compareVersion2Update(current: string, latest: string): boolean {
-  return isValidVersion(current) && isValidVersion(latest) && compare(current, latest, '<')
+  return isValidVersion(current) && isValidVersion(latest) && lt(current, latest)
 }
 
 function formatLastFetchTime(date: Date): string {

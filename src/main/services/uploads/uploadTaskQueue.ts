@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
 import { dataDir } from '@core/datastore/dirs'
@@ -6,7 +7,6 @@ import uploader from 'apis/app/uploader'
 import windowManager from 'apis/app/window/windowManager'
 import { Notification, WebContents } from 'electron'
 import fs from 'fs-extra'
-import { v4 as uuid } from 'uuid'
 
 import { UPLOAD_TASK_QUEUE_UPDATE } from '#/constants/ipcChannels'
 import type { UploadTask, UploadTaskQueueConfig, UploadTaskQueueStatus } from '#/types/uploadTask'
@@ -149,7 +149,7 @@ class UploadTaskQueueManager {
     for (let offset = 0; offset < files.length; offset += 32) {
       const batch = await Promise.all(
         files.slice(offset, offset + 32).map(async file => ({
-          id: `task_${uuid()}`,
+          id: `task_${randomUUID()}`,
           fileName: file.name || uploadSourceFileName(file.path),
           filePath: file.path,
           fileSize: await this.getFileSize(file.path),

@@ -1,9 +1,9 @@
-import { validateStrict } from 'compare-versions'
+import valid from 'semver/functions/valid'
 
 import { RELEASE_URL, RELEASE_URL_BACKUP } from '@/utils/static'
 
 export const isValidVersion = (version: unknown): version is string =>
-  typeof version === 'string' && validateStrict(version.replace(/^v/, ''))
+  typeof version === 'string' && version === version.trim() && valid(version) !== null
 
 async function fetchData(url: string, options?: RequestInit) {
   const timeout = AbortSignal.timeout(10_000)

@@ -150,7 +150,6 @@
 <script lang="ts" setup>
 import { Check, Cloud, Copy, ExternalLink, FileJson, FolderOpen, Import, RotateCcw, Settings } from '@lucide/vue'
 import dayjs from 'dayjs'
-import { v4 as uuid } from 'uuid'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -377,7 +376,7 @@ async function handleCopyApi() {
 watch(
   [type, () => $route.params.configId],
   () => {
-    uuidValue.value = ($route.params.configId as string) || uuid()
+    uuidValue.value = ($route.params.configId as string) || crypto.randomUUID()
     imageProcessDialogVisible.value = false
     void loadPage()
   },

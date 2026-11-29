@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto'
+
 import picgo from '@core/picgo'
 import type { IPicGo } from 'piclist'
-import { v4 as uuid } from 'uuid'
 
 import { RpcError } from '#/rpc'
 import { hasUploaderConfigNameConflict } from '#/utils/uploaderConfig'
@@ -17,7 +18,7 @@ export const completeUploaderMetaConfig = (originData: IStringKeyMap, id?: strin
   return {
     _configName: 'Default',
     ...trimValues(originData),
-    _id: id || uuid(),
+    _id: id || randomUUID(),
     _createdAt: Date.now(),
     _updatedAt: Date.now(),
   }
@@ -153,7 +154,7 @@ export const duplicateUploaderConfig = (type: string, id: string, newName: strin
   const duplicatedConfig: IUploaderConfigListItem = {
     ...originalConfig,
     _configName: validateUploaderConfigName(configList, newName),
-    _id: uuid(),
+    _id: randomUUID(),
     _createdAt: Date.now(),
     _updatedAt: Date.now(),
   }

@@ -55,7 +55,6 @@ export default defineConfig({
         '@codemirror/lang-css',
         '@codemirror/lang-json',
         '@codemirror/theme-one-dark',
-        'codemirror',
       ],
     },
     optimizeDeps: {
@@ -69,7 +68,6 @@ export default defineConfig({
         '@codemirror/lang-css',
         '@codemirror/lang-json',
         '@codemirror/theme-one-dark',
-        'codemirror',
       ],
     },
     plugins: [

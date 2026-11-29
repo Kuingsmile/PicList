@@ -1,5 +1,3 @@
-import { v4 as uuidv4 } from 'uuid'
-
 import {
   LISTING_PAGE_ITEMS,
   listingChannels,
@@ -31,7 +29,7 @@ export class ListingSession {
 
   begin(identity: Omit<ListingRequest, 'requestId'>): ListingRequest {
     this.cancel()
-    const request = { ...identity, requestId: uuidv4() }
+    const request = { ...identity, requestId: crypto.randomUUID() }
     if (!this.disposed) this.active = { request, finished: false, sequence: 0, seen: new Set() }
     return request
   }

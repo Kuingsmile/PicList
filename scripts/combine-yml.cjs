@@ -1,7 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { parseArgs } = require('node:util')
-const yaml = require('js-yaml')
+const yaml = require('yaml')
 
 function removeDuplicates(files) {
   if (!files || !Array.isArray(files)) return files
@@ -33,7 +33,7 @@ function combineYmlFiles(sources, distPath, version) {
       throw new Error('Expected a nonempty regular updater manifest of at most 1 MiB')
     }
     const content = fs.readFileSync(ymlFile, 'utf8')
-    const data = yaml.load(content)
+    const data = yaml.parse(content)
     if (!data || data.version !== version || !Array.isArray(data.files) || data.files.length === 0) {
       throw new Error('Invalid updater metadata')
     }
@@ -57,7 +57,7 @@ function combineYmlFiles(sources, distPath, version) {
   }
 
   combinedData.files = removeDuplicates(combinedData.files)
-  return yaml.dump(combinedData, { lineWidth: -1 })
+  return yaml.stringify(combinedData, { lineWidth: 0 })
 }
 
 async function combineSelectedYml(distPath, outputDir, build = 'All') {
