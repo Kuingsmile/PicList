@@ -22,7 +22,9 @@ export function startFileServer() {
   operation = operation.then(async () => {
     if (server?.listening) return
     try {
-      server = http.createServer(createFileHandler(await realpath(imgFilePath)))
+      server = http.createServer(
+        createFileHandler(await realpath(imgFilePath), { host: '127.0.0.1', port: serverPort }),
+      )
       // Preserve persisted localhost gallery URLs while keeping previews off network interfaces.
       await listenOnce(server, serverPort, '127.0.0.1')
       logger.info(`File server is running, http://localhost:${serverPort}`)

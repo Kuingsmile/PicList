@@ -2,7 +2,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import bus from '@core/bus'
-import { CREATE_APP_MENU } from '@core/bus/constants'
+import { CREATE_APP_MENU, REFRESH_TRAY_MENU } from '@core/bus/constants'
 import picgo from '@core/picgo'
 import { app, dialog, nativeTheme } from 'electron'
 
@@ -224,6 +224,13 @@ windowList.set(IWindowList.MINI_WINDOW, {
   multiple: false,
   options: () => miniWindowOptions,
   callback(window) {
+    if (process.platform === 'linux') {
+      const refreshTray = () => bus.emit(REFRESH_TRAY_MENU)
+      window.on('show', refreshTray)
+      window.on('hide', refreshTray)
+      window.once('closed', refreshTray)
+      refreshTray()
+    }
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       window.loadURL(`${process.env.ELECTRON_RENDERER_URL}#mini-page`)
     } else {

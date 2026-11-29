@@ -92,9 +92,9 @@ export const deleteUploaderConfig = (type: string, id: string): IUploaderConfigI
     patch[`picBed.${type}`] = newDefaultConfig
   }
   // Drop the per-config image processing overrides so they don't linger in buildIn.list.
-  const processingList = picgo.getConfig<IBuildInListItem[]>(configPaths.buildIn.list._name)
+  const processingList = picgo.getConfig<IBuildInListItem[]>(configPaths.buildIn.list)
   if (processingList?.some(item => item.id === id)) {
-    patch[configPaths.buildIn.list._name] = processingList.filter(item => item.id !== id)
+    patch[configPaths.buildIn.list] = processingList.filter(item => item.id !== id)
   }
   commitConfig(picgo, {
     ...patch,
@@ -135,7 +135,7 @@ export const pruneImageProcessingProfiles = (): number => {
   }
   const kept = list.filter((item: IBuildInListItem) => item?.id && knownIds.has(item.id))
   if (kept.length === list.length) return 0
-  commitConfig(picgo, { [configPaths.buildIn.list._name]: kept })
+  commitConfig(picgo, { [configPaths.buildIn.list]: kept })
   return list.length - kept.length
 }
 

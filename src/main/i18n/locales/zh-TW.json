@@ -83,6 +83,14 @@
       "uploadServerFallbackPortTips": "連接埠 {{configuredPort}} 被佔用，目前監聽連接埠 {{port}}。設定為連接埠 {{configuredPort}} 的應用程式將無法連線。",
       "uploadServerNotRunningTips": "上傳伺服器已開啟但未執行，連接埠 {{port}} 可能被其他應用程式佔用。",
       "uploadServerRunningTips": "正在監聽連接埠 {{port}}"
+    },
+    "updater": {
+      "available": "發現新版本",
+      "downloaded": "更新已下載",
+      "failed": "更新失敗",
+      "failureMessage": "無法準備更新。目前的安裝未被修改，請重試或前往下載頁面。",
+      "restartPrompt": "更新已下載完成，將在下次重新啟動應用程式時安裝。要立即重新啟動嗎？",
+      "truncated": "...（更多詳情請參閱完整更新日誌）"
     }
   }
 }

@@ -63,31 +63,46 @@ async function directoryListing(root: string, directory: string) {
 }
 
 /** Accept a canonical directory so replacing a root symlink cannot expand the published tree. */
-export function createFileHandler(root: string, browseDirectories = false): http.RequestListener {
+export function createFileHandler(
+  root: string,
+  { host, port }: Pick<ILocalFileServerConfig, 'host' | 'port'>,
+  browseDirectories = false,
+): http.RequestListener {
+  const configuredHost = host.includes(':') ? `[${host}]` : host.toLowerCase()
+  const authorities = new Set(
+    [configuredHost, 'localhost', '127.0.0.1', '[::1]'].flatMap(name =>
+      port === 80 ? [name, `${name}:80`] : [`${name}:${port}`],
+    ),
+  )
   return async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader(
+      'Content-Security-Policy',
+      "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'",
+    )
     try {
+      const address = req.socket.localAddress
+      if (
+        (address === '::1' || address?.startsWith('127.') || address?.startsWith('::ffff:127.')) &&
+        !authorities.has(req.headers.host?.toLowerCase() || '')
+      ) {
+        throw new FileRequestError(403)
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { Allow: 'GET, HEAD' }).end()
         return
       }
       const filePath = await resolveFilePath(root, req.url)
-      if (browseDirectories) {
-        res.setHeader('X-Content-Type-Options', 'nosniff')
-        res.setHeader(
-          'Content-Security-Policy',
-          "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-        )
-        if ((await stat(filePath)).isDirectory()) {
-          const listing = await directoryListing(root, filePath)
-          res.writeHead(200, {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Content-Length': Buffer.byteLength(listing),
-          })
-          res.end(req.method === 'HEAD' ? undefined : listing)
-          return
-        }
+      if (browseDirectories && (await stat(filePath)).isDirectory()) {
+        const listing = await directoryListing(root, filePath)
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(listing),
+        })
+        res.end(req.method === 'HEAD' ? undefined : listing)
+        return
       }
-      await streamPreviewFile(filePath, res, req.method === 'HEAD')
+      await streamPreviewFile(filePath, req, res)
     } catch (error) {
       if (res.destroyed) return
       if (res.headersSent) {

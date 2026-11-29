@@ -435,6 +435,11 @@ async function request<T>(request: GallerySyncRequest): Promise<T> {
   return response as T
 }
 
+// Plan keys are salted per preview. A choice transfers only when both sources have the same revisions.
+function conflictIdentity(change: GallerySyncChange) {
+  return JSON.stringify(change.versions.map(({ source, revision }) => [source, revision]))
+}
+
 async function preview() {
   if (busy.value) return
   visible.value = true
@@ -443,8 +448,11 @@ async function preview() {
   error.value = ''
   applied.value = false
   const previousPlan = plan.value
-  plan.value = undefined
-  resolutions.value = {}
+  const previousChoices = new Map(
+    previousPlan?.changes
+      .filter(change => change.kind === 'conflict')
+      .map(change => [conflictIdentity(change), resolutions.value[change.key]]),
+  )
   resetFilters()
   try {
     if (previousPlan)
@@ -457,7 +465,9 @@ async function preview() {
       snapshotId.value = snapshots.value[0]?.id ?? ''
     plan.value = await request<GallerySyncPlan>({ action: 'preview' })
     resolutions.value = Object.fromEntries(
-      plan.value.changes.filter(item => item.kind === 'conflict').map(item => [item.key, '']),
+      plan.value.changes
+        .filter(item => item.kind === 'conflict')
+        .map(item => [item.key, previousChoices.get(conflictIdentity(item)) || '']),
     )
     ready.value = true
   } catch (cause) {

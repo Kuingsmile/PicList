@@ -45,7 +45,7 @@ export default [
   {
     action: IRPCActionType.SET_CURRENT_LANGUAGE,
     handler: async (_: IIPCEvent, args: [language: string]) => {
-      initializeI18n(args[0])
+      await initializeI18n(args[0])
       picgo.i18n.setLanguage(args[0])
     },
   },

@@ -3,7 +3,6 @@ import type { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
 import { defaultDir, exeDir, exePath, isPortable } from '@core/datastore/dirs'
-import picgo from '@core/picgo'
 import logger from '@core/picgo/logger'
 import windowManager from 'apis/app/window/windowManager'
 import axios from 'axios'
@@ -16,7 +15,7 @@ import yaml from 'yaml'
 import { II18nLanguage } from '#/constants/app'
 import { TITLE_BAR_UPDATE_PROGRESS, UPDATE_PROGRESS } from '#/constants/ipcChannels'
 import { IWindowList } from '~/constants'
-import { configPaths } from '~/utils/configPaths'
+import { getLanguage, t } from '~/i18n'
 import {
   downloadPortableArchive,
   extractPortableArchive,
@@ -69,13 +68,11 @@ const showUpdateInfo = (info: UpdateNotification, notificationId = ++updateNotif
   updateWindow.show()
 }
 
-const getUpdateLanguage = () => picgo.getConfig<string>(configPaths.settings.language) || II18nLanguage.ZH_CN
-
-const getReleaseNotes = async (lang: string): Promise<string> => {
+const getReleaseNotes = async (): Promise<string> => {
   let updateLog = ''
   try {
     const url =
-      lang === II18nLanguage.ZH_CN ? `${RELEASE_URL}/currentVersion.md` : `${RELEASE_URL}/currentVersion_en.md`
+      getLanguage() === II18nLanguage.EN ? `${RELEASE_URL}/currentVersion_en.md` : `${RELEASE_URL}/currentVersion.md`
     const res = await axios.get(url, { responseType: 'text', timeout: 10_000, maxContentLength: 1024 * 1024 })
     if (typeof res.data === 'string') updateLog = res.data
   } catch {
@@ -85,23 +82,18 @@ const getReleaseNotes = async (lang: string): Promise<string> => {
   if (updateLog.length <= MAX_CHANGELOG_LENGTH) return updateLog
   const truncatePoint = updateLog.lastIndexOf('\n', MAX_CHANGELOG_LENGTH)
   const displayLog = updateLog.slice(0, truncatePoint > 0 ? truncatePoint : MAX_CHANGELOG_LENGTH)
-  const truncatedNote =
-    lang === II18nLanguage.ZH_CN
-      ? '\n\n... (更多详情请查看完整更新日志)'
-      : '\n\n... (See full changelog for more details)'
-  return displayLog + truncatedNote
+  return `${displayLog}\n\n${t('main.updater.truncated')}`
 }
 
 const updateAvailableHandler = async (info: Pick<updater.UpdateInfo, 'version'>) => {
   // A slow changelog request must not overwrite a newer notification or a completed download.
   const notificationId = ++updateNotificationId
   availableVersion = info.version
-  const lang = getUpdateLanguage()
-  const releaseNotes = await getReleaseNotes(lang)
+  const releaseNotes = await getReleaseNotes()
   showUpdateInfo(
     {
       type: 'update-available',
-      title: lang === II18nLanguage.ZH_CN ? '发现新版本' : 'New Update Available',
+      title: t('main.updater.available'),
       version: info.version,
       releaseNotes,
     },
@@ -118,28 +110,22 @@ const progressHandler = (progressObj: Pick<updater.ProgressInfo, 'percent'>) => 
 }
 
 const downloadedHandler = (info: Pick<updater.UpdateDownloadedEvent, 'version'>) => {
-  const lang = getUpdateLanguage()
+  progressHandler({ percent: 100 })
   showUpdateInfo({
     type: 'update-downloaded',
-    title: lang === II18nLanguage.ZH_CN ? '更新已下载' : 'Update Downloaded',
+    title: t('main.updater.downloaded'),
     version: info.version,
-    message:
-      lang === II18nLanguage.ZH_CN
-        ? '更新已下载完成，将在下次重启应用时安装。是否立即重启？'
-        : 'The update has been downloaded and will be installed on the next app restart. Would you like to restart now?',
+    message: t('main.updater.restartPrompt'),
   })
 }
 
 const showUpdateError = (version?: string) => {
-  const lang = getUpdateLanguage()
+  progressHandler({ percent: 0 })
   showUpdateInfo({
     type: 'update-error',
-    title: lang === II18nLanguage.ZH_CN ? '更新失败' : 'Update Failed',
+    title: t('main.updater.failed'),
     version,
-    message:
-      lang === II18nLanguage.ZH_CN
-        ? '无法准备更新。当前安装未被修改，请重试或前往下载页面。'
-        : 'The update could not be prepared. Your current installation is unchanged. Retry or visit the download page.',
+    message: t('main.updater.failureMessage'),
   })
 }
 
@@ -155,7 +141,10 @@ export function setupAutoUpdater(): void {
   autoUpdater.on('update-available', updateAvailableHandler)
   autoUpdater.on('download-progress', progressHandler)
   autoUpdater.on('update-downloaded', downloadedHandler)
-  autoUpdater.on('error', () => logger.error('Application update failed'))
+  autoUpdater.on('error', () => {
+    progressHandler({ percent: 0 })
+    logger.error('Application update failed')
+  })
   autoUpdaterConfigured = true
 }
 
@@ -182,7 +171,11 @@ export async function checkUpdateAndNotify(): Promise<void> {
 
 /** Reads the release manifest without opening the update window. */
 export async function checkForUpdates(): Promise<IUpdateCheckResult> {
-  const res = await axios.get(`${UPDATE_URL}/latest.yml`, {
+  let manifest = 'latest.yml'
+  if (process.platform === 'darwin') manifest = 'latest-mac.yml'
+  if (process.platform === 'linux')
+    manifest = process.arch === 'x64' ? 'latest-linux.yml' : `latest-linux-${process.arch}.yml`
+  const res = await axios.get(`${UPDATE_URL}/${manifest}`, {
     responseType: 'text',
     timeout: 10_000,
     maxContentLength: 1024 * 1024,

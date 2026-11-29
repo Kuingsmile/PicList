@@ -69,25 +69,7 @@ async function prepare(config: ILocalFileServerConfig): Promise<Listener> {
   } catch {
     throw new RpcError('FILE_SERVER_ROOT')
   }
-  const serve = createFileHandler(root, true)
-  const host = config.host.includes(':') ? `[${config.host}]` : config.host.toLowerCase()
-  const authorities = new Set(
-    [host, 'localhost', '127.0.0.1', '[::1]'].flatMap(name =>
-      config.port === 80 ? [name, `${name}:80`] : [`${name}:${config.port}`],
-    ),
-  )
-  const server = http.createServer((req, res) => {
-    // A web origin resolving to loopback must not gain same-origin access to the shared folder.
-    const address = req.socket.localAddress
-    if (
-      (address === '::1' || address?.startsWith('127.') || address?.startsWith('::ffff:127.')) &&
-      !authorities.has(req.headers.host?.toLowerCase() || '')
-    ) {
-      res.writeHead(403).end()
-      return
-    }
-    serve(req, res)
-  })
+  const server = http.createServer(createFileHandler(root, config, true))
   return { server, config }
 }
 

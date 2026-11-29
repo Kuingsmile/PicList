@@ -15,7 +15,7 @@
           type="secondary"
           :text="t('pages.shortKey.retry')"
           :disabled="busy || modalVisible"
-          @click="retry"
+          @click="loadShortcuts(true)"
         />
         <CustomButton :text="t('pages.shortKey.addAction')" :disabled="busy" @click="openEditor()" />
       </div>
@@ -309,10 +309,11 @@ async function refresh() {
   }
 }
 
-async function retry() {
+async function loadShortcuts(retryRegistration = false) {
   busy.value = true
   try {
-    list.value = (await rendererIpc.triggerRPC<ShortcutEntry[]>(IRPCActionType.SHORTKEY_RETRY)) || []
+    const action = retryRegistration ? IRPCActionType.SHORTKEY_RETRY : IRPCActionType.SHORTKEY_GET_LIST
+    list.value = (await rendererIpc.triggerRPC<ShortcutEntry[]>(action)) || []
     targets.value = (await rendererIpc.triggerRPC<ShortcutTarget[]>(IRPCActionType.SHORTKEY_GET_TARGETS)) || []
   } catch (error) {
     showRpcError(error)
@@ -352,6 +353,7 @@ async function openEditor(item?: ShortcutEntry) {
 }
 
 function keyDetect(event: KeyboardEvent) {
+  if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) return
   // Preserve normal keyboard navigation; modified Tab can still be recorded.
   if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) return
   event.preventDefault()
@@ -421,7 +423,7 @@ onMounted(async () => {
   unsubscribe = window.electron.ipcRendererOn(SHORT_CUTS_CHANGED, refresh)
   window.addEventListener('blur', pauseCapture)
   window.addEventListener('focus', resumeCapture)
-  await retry()
+  await loadShortcuts()
 })
 onBeforeUnmount(() => {
   disposed = true

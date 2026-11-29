@@ -2,7 +2,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import picgo from '@core/picgo'
-import { uploadChoosedFiles, uploadClipboardFiles } from 'apis/app/uploader/apis'
+import { uploadChoosedFiles } from 'apis/app/uploader/apis'
 import windowManager from 'apis/app/window/windowManager'
 import { app, Menu, MenuItem, MenuItemConstructorOptions, nativeTheme, screen, Tray } from 'electron'
 
@@ -11,9 +11,9 @@ import { CLIPBOARD_FILES, UPDATE_FILES } from '#/constants/ipcChannels'
 import { IWindowList } from '~/constants'
 import { buildPicBedListMenu } from '~/events/remotes/menu'
 import { t } from '~/i18n'
+import clipboardWatcher from '~/services/clipboardWatcher'
 import { UploadJob } from '~/services/uploads/uploadJob'
 import { readUploadClipboard } from '~/utils/clipboard'
-import clipboardPoll from '~/utils/clipboardPoll'
 import { configPaths } from '~/utils/configPaths'
 import { isImage } from '~/utils/filesystem'
 import { isMacOSVersionGreaterThanOrEqualTo } from '~/utils/getMacOSVersion'
@@ -27,36 +27,25 @@ import uploadPng from '../../../../../resources/upload.png?asset&asarUnpack'
 import uploadDarkPng from '../../../../../resources/upload-dark.png?asset&asarUnpack'
 let contextMenu: Menu | null
 
+export function clipboardWatchMenuItem(): MenuItemConstructorOptions {
+  const enabled = clipboardWatcher.enabled
+  return {
+    label: t(enabled ? 'main.menu.stopWatchClipboard' : 'main.menu.startWatchClipboard'),
+    click() {
+      clipboardWatcher.setEnabled(!enabled)
+      if (process.platform === 'darwin') setDockMenu()
+      if (process.platform === 'linux') createContextMenu()
+    },
+  }
+}
+
 export function setDockMenu() {
-  const isListeningClipboard = picgo.getConfig<boolean | undefined>(configPaths.settings.isListeningClipboard) || false
   const dockMenu = Menu.buildFromTemplate([
     {
       label: t('main.menu.openMainWindow'),
       click: openMainWindow,
     },
-    {
-      label: t('main.menu.startWatchClipboard'),
-      click() {
-        picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: true })
-        clipboardPoll.startListening()
-        clipboardPoll.on('change', () => {
-          picgo.log.info('clipboard changed')
-          uploadClipboardFiles()
-        })
-        setDockMenu()
-      },
-      visible: !isListeningClipboard,
-    },
-    {
-      label: t('main.menu.stopWatchClipboard'),
-      click() {
-        picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: false })
-        clipboardPoll.stopListening()
-        clipboardPoll.removeAllListeners()
-        setDockMenu()
-      },
-      visible: isListeningClipboard,
-    },
+    clipboardWatchMenuItem(),
   ])
   app.dock?.setMenu(dockMenu)
 }
@@ -117,42 +106,15 @@ export function createMenu() {
 }
 
 export function createContextMenu() {
-  const ClipboardWatcher = clipboardPoll
-  const isListeningClipboard = picgo.getConfig<boolean | undefined>(configPaths.settings.isListeningClipboard) || false
+  if (!tray || tray.isDestroyed()) return
   const isMiniWindowVisible = windowManager.get(IWindowList.MINI_WINDOW)?.isVisible() || false
-
-  const startWatchClipboard = () => {
-    picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: true })
-    ClipboardWatcher.startListening()
-    ClipboardWatcher.on('change', () => {
-      picgo.log.info('clipboard changed')
-      uploadClipboardFiles()
-    })
-    createContextMenu()
-  }
-
-  const stopWatchClipboard = () => {
-    picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: false })
-    ClipboardWatcher.stopListening()
-    ClipboardWatcher.removeAllListeners()
-    createContextMenu()
-  }
 
   if (process.platform === 'darwin' || process.platform === 'win32') {
     const submenu = buildPicBedListMenu()
     const template: (MenuItemConstructorOptions | MenuItem)[] = [
       { label: t('main.menu.openMainWindow'), click: openMainWindow },
       { label: t('main.menu.chooseDefaultPicBed'), type: 'submenu', submenu },
-      {
-        label: t('main.menu.startWatchClipboard'),
-        click: startWatchClipboard,
-        visible: !isListeningClipboard,
-      },
-      {
-        label: t('main.menu.stopWatchClipboard'),
-        click: stopWatchClipboard,
-        visible: isListeningClipboard,
-      },
+      clipboardWatchMenuItem(),
       {
         label: t('main.menu.restartApp'),
         click() {
@@ -203,16 +165,7 @@ export function createContextMenu() {
         click: hideMiniWindow,
         visible: isMiniWindowVisible,
       },
-      {
-        label: t('main.menu.startWatchClipboard'),
-        click: startWatchClipboard,
-        visible: !isListeningClipboard,
-      },
-      {
-        label: t('main.menu.stopWatchClipboard'),
-        click: stopWatchClipboard,
-        visible: isListeningClipboard,
-      },
+      clipboardWatchMenuItem(),
       {
         label: t('main.menu.about'),
         click() {
@@ -221,6 +174,7 @@ export function createContextMenu() {
       },
       { label: t('main.menu.quit'), role: 'quit' },
     ])
+    tray?.setContextMenu(contextMenu)
   }
 }
 
@@ -287,7 +241,6 @@ export function createTray(tooltip: string) {
     // click事件在Ubuntu上无法触发，Unity不支持（在Mac和Windows上可以触发）
     // 需要使用 setContextMenu 设置菜单
     createContextMenu()
-    tray?.setContextMenu(contextMenu)
   }
 }
 

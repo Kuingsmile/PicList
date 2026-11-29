@@ -6,12 +6,13 @@ import {
   GET_SETTING_WINDOW_ID_RESPONSE,
   GET_WINDOW_ID,
   GET_WINDOW_ID_REPONSE,
+  REFRESH_TRAY_MENU,
   UPLOAD_WITH_CLIPBOARD_FILES,
   UPLOAD_WITH_CLIPBOARD_FILES_RESPONSE,
   UPLOAD_WITH_FILES,
   UPLOAD_WITH_FILES_RESPONSE,
 } from '@core/bus/constants'
-import { createMenu } from 'apis/app/system'
+import { createContextMenu, createMenu } from 'apis/app/system'
 import { uploadChoosedFiles, uploadClipboardFiles } from 'apis/app/uploader/apis'
 import windowManager from 'apis/app/window/windowManager'
 
@@ -26,6 +27,7 @@ function initEventCenter() {
     [GET_WINDOW_ID]: busCallGetWindowId,
     [GET_SETTING_WINDOW_ID]: busCallGetSettingWindowId,
     [CREATE_APP_MENU]: createMenu,
+    [REFRESH_TRAY_MENU]: createContextMenu,
   }
   for (const i in eventList) {
     bus.on(i, eventList[i])

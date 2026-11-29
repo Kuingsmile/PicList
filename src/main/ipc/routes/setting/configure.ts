@@ -25,7 +25,7 @@ export default [
   {
     action: IRPCActionType.CONFIGURE_MIGRATE_FROM_PICGO,
     handler: async () => {
-      const picGoConfigPath = app.getPath('userData').replace('piclist', 'picgo')
+      const picGoConfigPath = path.join(path.dirname(app.getPath('userData')), 'picgo')
       const files = ['data.json', 'picgo.db']
       try {
         await Promise.all(

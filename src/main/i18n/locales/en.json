@@ -83,6 +83,14 @@
       "uploadServerFallbackPortTips": "Listening on port {{port}} because port {{configuredPort}} was busy. Apps set to port {{configuredPort}} can't reach it.",
       "uploadServerNotRunningTips": "The upload server is turned on but isn't running. Port {{port}} may be in use by another app.",
       "uploadServerRunningTips": "Listening on port {{port}}"
+    },
+    "updater": {
+      "available": "New Update Available",
+      "downloaded": "Update Downloaded",
+      "failed": "Update Failed",
+      "failureMessage": "The update could not be prepared. Your current installation is unchanged. Retry or visit the download page.",
+      "restartPrompt": "The update has been downloaded and will be installed on the next app restart. Would you like to restart now?",
+      "truncated": "... (See full changelog for more details)"
     }
   }
 }

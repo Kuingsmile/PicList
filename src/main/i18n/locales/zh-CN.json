@@ -83,6 +83,14 @@
       "uploadServerFallbackPortTips": "端口 {{configuredPort}} 被占用，当前监听端口 {{port}}。设置为端口 {{configuredPort}} 的应用将无法连接。",
       "uploadServerNotRunningTips": "上传服务器已开启但未运行，端口 {{port}} 可能被其他应用占用。",
       "uploadServerRunningTips": "正在监听端口 {{port}}"
+    },
+    "updater": {
+      "available": "发现新版本",
+      "downloaded": "更新已下载",
+      "failed": "更新失败",
+      "failureMessage": "无法准备更新。当前安装未被修改，请重试或前往下载页面。",
+      "restartPrompt": "更新已下载完成，将在下次重启应用时安装。是否立即重启？",
+      "truncated": "... (更多详情请查看完整更新日志)"
     }
   }
 }

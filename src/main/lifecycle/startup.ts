@@ -17,7 +17,7 @@ import { startFileServer } from '~/fileServer'
 import { startLocalFileServer } from '~/fileServer/localFileServer'
 import { initializeI18n } from '~/i18n'
 import server from '~/server/index'
-import clipboardPoll from '~/utils/clipboardPoll'
+import clipboardWatcher from '~/services/clipboardWatcher'
 import { configPaths, type IConfigStruct } from '~/utils/configPaths'
 import { getUploadFiles } from '~/utils/handleArgv'
 import { notificationList } from '~/utils/notifications'
@@ -59,24 +59,14 @@ const initializeLanguage = (language: string | undefined) => {
   picgo.saveConfig({ [configPaths.settings.language]: defaultLanguage })
 }
 
-const initializeClipboard = (enabled: boolean) => {
-  picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: enabled })
-  if (!enabled) return
-
-  clipboardPoll.on('change', () => {
-    logger.info('clipboard changed')
-    void uploadClipboardFiles()
-  })
-  clipboardPoll.startListening()
-}
-
 const initializeTray = (settings: StartupSettings, startMode: string) => {
   const picBed = picgo.getConfig<Partial<IConfigStruct['picBed']>>('picBed') || {}
   const currentPicBed = picBed.uploader || picBed.current || 'smms'
   const currentPicBedConfig = picBed[currentPicBed]?._configName || 'Default'
   const tooltip = `${currentPicBed} ${currentPicBedConfig}`
   if (process.platform === 'darwin') {
-    settings.isHideDock ? app.dock?.hide() : setDockMenu()
+    setDockMenu()
+    if (settings.isHideDock) app.dock?.hide()
     if (startMode === ISartMode.NO_TRAY) return
   }
   createTray(tooltip)
@@ -90,7 +80,7 @@ export const initializeStartup = () => {
 
   const settings = picgo.getConfig<StartupSettings>('settings') || {}
   initializeLanguage(settings.language)
-  initializeClipboard(settings.isAutoListenClipboard || false)
+  clipboardWatcher.setEnabled(settings.isAutoListenClipboard || false)
   let startMode = settings.startMode ?? defaultStartMode[process.platform] ?? ISartMode.MAIN
   if (process.platform === 'darwin' && startMode === ISartMode.MINI) startMode = ISartMode.QUIET
   initializeTray(settings, startMode)

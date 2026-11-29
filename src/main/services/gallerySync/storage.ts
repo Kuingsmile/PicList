@@ -85,13 +85,48 @@ export function readJournal(root: string, id: string): Journal {
 export const saveJournal = (root: string, journal: Journal) =>
   writeFile(path.join(snapshotDir(root, journal.id), 'journal.json'), JSON.stringify(journal))
 
-// Synchronous startup recovery must finish before any store reads the gallery.
-export function recoverGallerySync(root: string, saveWatermark: (value: number) => void): void {
+export async function claimPendingJournal(root: string, id: string) {
+  const snapshot = snapshotDir(root, id)
+  const pending = path.join(stateDir(root), 'pending.json')
+  try {
+    await fs.link(path.join(snapshot, 'journal.json'), pending)
+    return
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException
+    // Windows maps ERROR_INVALID_FUNCTION to EISDIR on volumes without hard links.
+    if (!code || !['EISDIR', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM', 'EINVAL'].includes(code)) throw error
+  }
+  // FAT volumes cannot hard-link. Publish a populated directory atomically so a crash
+  // cannot expose a partial pointer. Rename cannot replace a file or another nonempty claim.
+  const claim = path.join(snapshot, 'claim')
+  await fs.mkdir(claim)
+  await fs.writeFile(path.join(claim, 'owner.json'), JSON.stringify({ id }), { flag: 'wx', flush: true })
+  await fs.rename(claim, pending)
+}
+
+export function readPendingJournal(root: string): Journal | undefined {
   const pending = path.join(stateDir(root), 'pending.json')
   if (!fs.existsSync(pending)) return
+  const pointer = fs.lstatSync(pending).isDirectory() ? path.join(pending, 'owner.json') : pending
+  return readJournal(root, fs.readJsonSync(pointer).id)
+}
+
+export function releasePendingJournal(root: string, id: string) {
+  const pending = path.join(stateDir(root), 'pending.json')
+  if (fs.lstatSync(pending).isDirectory()) {
+    // Move the complete claim back into its snapshot in one step, including during recovery.
+    fs.renameSync(pending, path.join(snapshotDir(root, id), 'claim'))
+  } else {
+    fs.unlinkSync(pending)
+  }
+}
+
+// Synchronous startup recovery must finish before any store reads the gallery.
+export function recoverGallerySync(root: string, saveWatermark: (value: number) => void): void {
   try {
-    const { id } = fs.readJsonSync(pending)
-    const journal = readJournal(root, id)
+    const journal = readPendingJournal(root)
+    if (!journal) return
+    const { id } = journal
     if (journal.ownerPid !== process.pid) {
       let ownerRunning = true
       try {
@@ -120,7 +155,7 @@ export function recoverGallerySync(root: string, saveWatermark: (value: number) 
       journal.status = 'rolled-back'
       writeFile.sync(path.join(snapshotDir(root, id), 'journal.json'), JSON.stringify(journal))
     }
-    fs.unlinkSync(pending)
+    releasePendingJournal(root, id)
   } catch {
     throw new GallerySyncError(
       'Gallery recovery is incomplete. The rollback snapshot has been retained; retry before editing or syncing.',

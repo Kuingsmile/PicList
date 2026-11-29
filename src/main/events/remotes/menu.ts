@@ -17,7 +17,6 @@ import {
 import { IWindowList } from '~/constants'
 import { t } from '~/i18n'
 import { handlePluginUninstall, handlePluginUpdate } from '~/ipc/routes/plugin/utils'
-import clipboardPoll from '~/utils/clipboardPoll'
 import { configPaths } from '~/utils/configPaths'
 import getPicBeds from '~/utils/getPicBeds'
 import { changeCurrentUploader, changeSecondUploader } from '~/utils/handleUploaderConfig'
@@ -29,9 +28,7 @@ interface GuiMenuItem {
   handle: (arg0: PicGoCore, arg1: GuiApi) => Promise<void>
 }
 
-const buildMiniPageMenu = () => {
-  const isListeningClipboard = picgo.getConfig<boolean>(configPaths.settings.isListeningClipboard) || false
-  const ClipboardWatcher = clipboardPoll
+const buildMiniPageMenu = (clipboardItem: MenuItemConstructorOptions) => {
   const submenu = buildPicBedListMenu()
   const template: (MenuItemConstructorOptions | MenuItem)[] = [
     {
@@ -56,29 +53,7 @@ const buildMiniPageMenu = () => {
         miniWindow?.close()
       },
     },
-    {
-      label: t('main.menu.startWatchClipboard'),
-      click() {
-        picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: true })
-        ClipboardWatcher.startListening()
-        ClipboardWatcher.on('change', () => {
-          picgo.log.info('clipboard changed')
-          uploadClipboardFiles()
-        })
-        buildMiniPageMenu()
-      },
-      visible: !isListeningClipboard,
-    },
-    {
-      label: t('main.menu.stopWatchClipboard'),
-      click() {
-        picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: false })
-        ClipboardWatcher.stopListening()
-        ClipboardWatcher.removeAllListeners()
-        buildMiniPageMenu()
-      },
-      visible: isListeningClipboard,
-    },
+    clipboardItem,
     {
       label: t('main.menu.restartApp'),
       click() {

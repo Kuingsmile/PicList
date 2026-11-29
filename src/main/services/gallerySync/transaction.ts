@@ -26,6 +26,7 @@ import {
   validateDocument,
 } from './model'
 import {
+  claimPendingJournal,
   DATABASES,
   decode,
   decodeBundle,
@@ -33,7 +34,9 @@ import {
   type Journal,
   readJournal,
   readOptional,
+  readPendingJournal,
   recoverGallerySync,
+  releasePendingJournal,
   saveJournal,
   snapshotDir,
   stateDir,
@@ -100,8 +103,8 @@ export class GallerySyncTransaction {
   }
   private protectedSnapshots() {
     const protectedIds = new Set(this.plans.keys())
-    const pending = path.join(stateDir(this.deps.root), 'pending.json')
-    if (fs.existsSync(pending)) protectedIds.add(readJournal(this.deps.root, fs.readJsonSync(pending).id).id)
+    const pending = readPendingJournal(this.deps.root)
+    if (pending) protectedIds.add(pending.id)
     return protectedIds
   }
   private async removeSnapshot(id: string) {
@@ -253,10 +256,7 @@ export class GallerySyncTransaction {
           status: 'prepared',
         }
         await saveJournal(this.deps.root, journal)
-        // An exclusive hard link claims the journal without an empty/partially written
-        // pointer window. Both paths are on the same filesystem. Never replace another
-        // process's pending transaction (including during startup recovery).
-        await fs.link(path.join(snapshot, 'journal.json'), path.join(stateDir(this.deps.root), 'pending.json'))
+        await claimPendingJournal(this.deps.root, id)
         ownsPending = true
 
         if (prepared.configKey !== this.deps.configurationKey() || plan.startingWatermark !== this.deps.getWatermark())
@@ -295,7 +295,11 @@ export class GallerySyncTransaction {
         journal.status = 'committed'
         await saveJournal(this.deps.root, journal)
         // A leftover committed journal is safe to clean during startup recovery.
-        await fs.remove(path.join(stateDir(this.deps.root), 'pending.json')).catch(() => {})
+        try {
+          releasePendingJournal(this.deps.root, id)
+        } catch {
+          // Startup recovery will release the committed journal.
+        }
         return { snapshotId: id, watermark: journal.watermark }
       } catch (error) {
         let failure =

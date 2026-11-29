@@ -1,4 +1,5 @@
 export const CREATE_APP_MENU = 'CREATE_APP_MENU'
+export const REFRESH_TRAY_MENU = 'REFRESH_TRAY_MENU'
 export const GET_WINDOW_ID = 'GET_WINDOW_ID' // get a current window
 export const GET_WINDOW_ID_REPONSE = 'GET_WINDOW_ID_REPONSE'
 export const GET_SETTING_WINDOW_ID = 'GET_SETTING_WINDOW_ID' // get setting window

@@ -1,3 +1,4 @@
+import { clipboardWatchMenuItem } from 'apis/app/system'
 import windowManager from 'apis/app/window/windowManager'
 import { app, BrowserWindow } from 'electron'
 
@@ -33,9 +34,8 @@ export default [
   },
   {
     action: IRPCActionType.CLOSE_WINDOW,
-    handler: async () => {
-      const window = BrowserWindow.getFocusedWindow()
-      window?.close()
+    handler: async (event: IIPCEvent) => {
+      BrowserWindow.fromWebContents(event.sender)?.close()
     },
   },
   {
@@ -46,16 +46,15 @@ export default [
   },
   {
     action: IRPCActionType.MINIMIZE_WINDOW,
-    handler: async () => {
-      const window = BrowserWindow.getFocusedWindow()
-      window?.minimize()
+    handler: async (event: IIPCEvent) => {
+      BrowserWindow.fromWebContents(event.sender)?.minimize()
     },
   },
   {
     action: IRPCActionType.SHOW_MINI_PAGE_MENU,
     handler: async () => {
       const window = windowManager.get(IWindowList.MINI_WINDOW)
-      const menu = buildMiniPageMenu()
+      const menu = buildMiniPageMenu(clipboardWatchMenuItem())
       menu.popup({
         window,
       })
@@ -93,9 +92,8 @@ export default [
   },
   {
     action: IRPCActionType.SET_MINI_WINDOW_POS,
-    handler: async (_: IIPCEvent, args: [pos: IMiniWindowPos]) => {
-      const window = BrowserWindow.getFocusedWindow()
-      window?.setBounds(args[0])
+    handler: async (event: IIPCEvent, args: [pos: IMiniWindowPos]) => {
+      BrowserWindow.fromWebContents(event.sender)?.setBounds(args[0])
     },
   },
   {
@@ -131,9 +129,8 @@ export default [
   },
   {
     action: IRPCActionType.RELOAD_WINDOW,
-    handler: async () => {
-      const window = BrowserWindow.getFocusedWindow()
-      window?.webContents.reload()
+    handler: async (event: IIPCEvent) => {
+      BrowserWindow.fromWebContents(event.sender)?.webContents.reload()
     },
   },
 ]

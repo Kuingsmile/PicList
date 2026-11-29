@@ -1,17 +1,27 @@
 import { webcrypto } from 'node:crypto'
-import { EventEmitter } from 'node:events'
 
+import picgo from '@core/picgo'
 import logger from '@core/picgo/logger'
+import { uploadClipboardFiles } from 'apis/app/uploader/apis'
 
 import { readEncodedClipboard } from '~/utils/clipboard'
+import { configPaths } from '~/utils/configPaths'
 
 type ClipboardState = { kind: 'empty'; value: null } | { kind: 'image' | 'path'; value: string }
 
-class ClipboardWatcher extends EventEmitter {
+class ClipboardWatcher {
   private timer: NodeJS.Timeout | null = null
 
-  startListening(watchDelay = 1000) {
-    this.stopListening(false)
+  get enabled() {
+    return this.timer !== null
+  }
+
+  setEnabled(enabled: boolean) {
+    if (picgo.getConfig(configPaths.settings.isListeningClipboard) !== enabled) {
+      picgo.saveConfig({ [configPaths.settings.isListeningClipboard]: enabled })
+    }
+    if (enabled === this.enabled) return
+    if (!enabled) return this.stop()
     let previous: ClipboardState | undefined
     let reading = false
     const poll = async () => {
@@ -25,7 +35,8 @@ class ClipboardWatcher extends EventEmitter {
           current.kind !== 'empty' &&
           (current.kind !== previous.kind || current.value !== previous.value)
         ) {
-          this.emit('change')
+          logger.info('clipboard changed')
+          void uploadClipboardFiles()
         }
         previous = current
       } catch (error) {
@@ -34,18 +45,18 @@ class ClipboardWatcher extends EventEmitter {
         reading = false
       }
     }
-    const timer = setInterval(poll, watchDelay)
+    const timer = setInterval(poll, 1000)
     this.timer = timer
     void poll()
     logger.info('Start to watch clipboard')
   }
 
-  stopListening(isLog = true) {
+  stop() {
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
+      logger.info('Stop to watch clipboard')
     }
-    isLog && logger.info('Stop to watch clipboard')
   }
 
   private async getClipboardState(): Promise<ClipboardState> {

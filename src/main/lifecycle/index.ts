@@ -24,11 +24,11 @@ import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import { transferScheduler } from '~/manage/transferScheduler'
 import { clearTempFolder } from '~/manage/utils/common'
 import server from '~/server/index'
+import clipboardWatcher from '~/services/clipboardWatcher'
 import { cleanupGallery } from '~/services/gallerySync/cleanup'
 import UploadTaskQueueManager from '~/services/uploads/uploadTaskQueue'
 import { isAutoStartEnabled, setAutoStart } from '~/utils/autoStart'
 import beforeOpen from '~/utils/beforeOpen'
-import clipboardPoll from '~/utils/clipboardPoll'
 import { configPaths } from '~/utils/configPaths'
 import { initI18n } from '~/utils/handleI18n'
 import { pruneImageProcessingProfiles } from '~/utils/handleUploaderConfig'
@@ -176,7 +176,7 @@ class LifeCycle {
     // A quit during preparation must not race with starting services or restoring queues.
     await this.#preparation?.catch(() => {})
     const tasks = [
-      ['clipboard watcher', () => clipboardPoll.stopListening(false)],
+      ['clipboard watcher', () => clipboardWatcher.stop()],
       ['global shortcuts', () => globalShortcut.unregisterAll()],
       ['RPC server', () => rpcServer.stop()],
       ['upload server', () => waitForShutdown(server.shutdown())],
