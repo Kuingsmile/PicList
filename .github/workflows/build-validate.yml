@@ -42,6 +42,8 @@ jobs:
         run: pnpm typecheck
       - name: Lint
         run: pnpm lint
+      - name: Check styles
+        run: pnpm lint:style:check
       - name: Check circular dependencies
         run: |
           pnpm lint:dpdm

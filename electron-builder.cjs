@@ -103,6 +103,10 @@ module.exports = {
         arch: ['x64', 'arm64'],
       },
       {
+        target: 'rpm',
+        arch: ['x64', 'arm64'],
+      },
+      {
         target: 'snap',
         arch: ['x64'],
       },

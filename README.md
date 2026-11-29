@@ -44,7 +44,7 @@ Whether you need to organize your cloud files, sync markdown images, or manage m
 
 ## ✨ Key Features
 
-- **📂 Cloud Management**: Browse, search, cloud-delete, and batch rename files in your cloud storage.
+- **📂 Cloud Management**: Browse, search, preview, cloud-delete, and batch rename files in your cloud storage. [Supported preview formats](supported_format.md)
 - **🔄 Advanced Sync**: Cloud-sync album deletion and configuration/gallery synchronization across multiple devices (via WebDAV/Git).
 - **🎨 Built-in Image Tools**: Watermark, compress, scale, rotate, and format conversion out of the box, controllable at individual image bed level.
 - **📝 Scripting System**: Customize lifecycle scripts to meet advanced user needs without requiring a `node` environment.

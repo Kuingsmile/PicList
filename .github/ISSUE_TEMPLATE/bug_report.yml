@@ -1,67 +1,52 @@
-name: "🐛 Bug Report"
+name: "🐛 错误报告 / Bug report"
 description: 提交一个问题 / Report a bug
 title: "[Bug]: "
 labels: ["bug"]
 assignees:
   - Kuingsmile
 body:
-  - type: markdown
-    attributes:
-      value: |+
-        ## PicList Issue 模板
-
-        请依照该模板来提交，否则将会被关闭。
-        **提问之前请注意你看过 FAQ、文档以及那些被关闭的 issues。否则同样的提问也会被关闭！**
-
-        Please submit according to this template, otherwise it will be closed.
-        **Before asking a question, please note that you have read the FAQ, Doc, and those closed issues. Otherwise the same question will also be closed! **
-
   - type: checkboxes
     id: read
     attributes:
-      label: 前置阅读 | Pre-reading
-      description: 我已经自行查找、阅读以下内容（阅读了请打勾） | I have searched and read the following on my own (Please tick after reading)
+      label: 提交前检查 / Before submitting
       options:
-        - label: "[文档/Doc](https://piclist.cn/)"
+        - label: "我已查阅文档。 / I checked the documentation. [中文](https://piclist.cn/) · [English](https://piclist.cn/en/)"
           required: true
-        - label: "[Issues](https://github.com/Kuingsmile/PicList/issues?q=is%3Aissue+sort%3Aupdated-desc+is%3Aclosed)"
+        - label: "我已搜索[已有议题](https://github.com/Kuingsmile/PicList/issues?q=is%3Aissue)。 / I searched existing issues."
           required: true
-        - label: "[FAQ](https://github.com/Kuingsmile/PicList/blob/dev/FAQ.md)"
+        - label: "我已阅读常见问题。 / I read the FAQ. [中文](https://github.com/Kuingsmile/PicList/blob/HEAD/FAQ.md) · [English](https://github.com/Kuingsmile/PicList/blob/HEAD/FAQ_EN.md)"
           required: true
   - type: input
     id: version
     attributes:
-      label: PicList的版本 | PicList Version
-      placeholder: 例如 v0.0.1
+      label: PicList 版本 / PicList version
+      placeholder: 例如 / e.g. v3.6.1
     validations:
       required: true
   - type: dropdown
     id: platform
     attributes:
-      label: 系统信息 | System Information
+      label: 操作系统 / Operating system
       options:
-        - Windows
-        - Win(arm64)
-        - Mac
-        - Mac(arm64)
-        - Linux
-        - Linux(arm64)
+        - Windows (x64)
+        - Windows (ARM64)
+        - macOS (Intel)
+        - macOS (Apple Silicon)
+        - Linux (x64)
+        - Linux (ARM64)
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: 问题重现 | Bug reproduce
-      description: 请复述Bug重现流程，必要时附图 | Please tell me the bug reproduction process, attach pictures if necessary
+      label: 复现步骤 / Steps to reproduce
+      description: 请说明复现步骤、预期结果和实际结果。 / Describe the steps, what you expected, and what happened.
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
-      label: 相关日志 | Logs
-      description: 请附上 PicList 的相关报错日志（用文本的形式）。报错日志可以在 PicList 设置 -> 高级设置 -> 设置日志文件 -> 点击打开 后找到 | Please attach PicList's relevant error log (in text form). The error log can be found in PicList Settings -> Advanced -> Set Log File -> Click to Open
-  - type: markdown
-    attributes:
-      value: |
-        最后，喜欢 PicList 的话不妨给它点个 star~
-        Finally, if you like PicList, give it a star~
+      label: 相关日志（可选） / Relevant logs (optional)
+      description: |
+        请从 PicList 设置中打开日志，仅粘贴相关错误片段。上传问题请查看 `piclist.log`，云存储管理问题请查看 `manage.log`。分享前请隐去访问密钥、令牌、密码、签名链接和私人路径。
+        Open the logs from PicList settings and paste only the relevant error excerpt. Use `piclist.log` for uploads or `manage.log` for cloud storage. Redact access keys, tokens, passwords, signed URLs, and private paths before sharing.

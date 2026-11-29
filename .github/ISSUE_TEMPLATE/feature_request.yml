@@ -1,62 +1,48 @@
-name: "✨ Feature Request"
-description: 功能请求 / Feature request
+name: "✨ 功能请求 / Feature request"
+description: 建议新功能或改进 / Suggest a feature or improvement
 title: "[Feature]: "
 labels: ["feature request"]
 assignees:
   - Kuingsmile
 body:
-  - type: markdown
-    attributes:
-      value: |+
-        ## PicList Issue 模板
-
-        请依照该模板来提交，否则将会被关闭。
-        **提问之前请注意你看过 FAQ、文档以及那些被关闭的 issues。否则同样的提问也会被关闭！**
-
-        Please submit according to this template, otherwise it will be closed.
-        **Before asking a question, please note that you have read the FAQ, Doc, and those closed issues. Otherwise the same question will also be closed! **
-
   - type: checkboxes
     id: read
     attributes:
-      label: 前置阅读 | Pre-reading
-      description: 我已经自行查找、阅读以下内容（阅读了请打勾） | I have searched and read the following on my own (Please tick after reading)
+      label: 提交前检查 / Before submitting
       options:
-        - label: "[文档/Doc](https://piclist.cn/)"
+        - label: "我已查阅文档。 / I checked the documentation. [中文](https://piclist.cn/) · [English](https://piclist.cn/en/)"
           required: true
-        - label: "[Issues](https://github.com/Kuingsmile/PicList/issues?q=is%3Aissue+sort%3Aupdated-desc+is%3Aclosed)"
+        - label: "我已搜索[已有议题](https://github.com/Kuingsmile/PicList/issues?q=is%3Aissue)。 / I searched existing issues."
           required: true
-        - label: "[FAQ](https://github.com/Kuingsmile/PicList/blob/dev/FAQ.md)"
+        - label: "我已阅读常见问题。 / I read the FAQ. [中文](https://github.com/Kuingsmile/PicList/blob/HEAD/FAQ.md) · [English](https://github.com/Kuingsmile/PicList/blob/HEAD/FAQ_EN.md)"
           required: true
   - type: input
     id: version
     attributes:
-      label: PicList的版本 | PicList Version
-      placeholder: 例如 v0.0.1
+      label: PicList 版本 / PicList version
+      placeholder: 例如 / e.g. v3.6.1
     validations:
       required: true
   - type: dropdown
     id: platform
     attributes:
-      label: 系统信息 | System Information
+      label: 操作系统 / Operating system
       options:
-        - Windows
-        - Win(arm64)
-        - Mac
-        - Mac(arm64)
-        - Linux
-        - Linux(arm64)
+        - Windows (x64)
+        - Windows (ARM64)
+        - macOS (Intel)
+        - macOS (Apple Silicon)
+        - Linux (x64)
+        - Linux (ARM64)
     validations:
       required: true
   - type: textarea
-    id: reproduce
+    id: feature_request
     attributes:
-      label: 功能请求 | Feature request
-      description: 详细描述你所预想的功能或者是现有功能的改进 | Describe in detail the features you envision or improvements to existing features
+      label: 功能请求 / Feature request
+      description: |
+        请描述使用场景、遇到的问题和希望的改进。 / Describe your use case, the problem, and the change you would like.
+        如附上 `manage.log` 等日志片段，请隐去访问密钥、令牌、密码、签名链接和私人路径。
+        If you include a log excerpt such as `manage.log`, redact access keys, tokens, passwords, signed URLs, and private paths.
     validations:
       required: true
-  - type: markdown
-    attributes:
-      value: |
-        最后，喜欢 PicList 的话不妨给它点个 star~
-        Finally, if you like PicList, give it a star~

@@ -39,9 +39,9 @@ During installation, `postinstall` downloads the Electron executable used by ele
 | `pnpm typecheck`                                       | Run `vue-tsc --noEmit`.                                                                                              |
 | `pnpm lint` / `pnpm lint:fix`                          | Check JavaScript, TypeScript, Vue, and configured JSON files / apply ESLint fixes.                                   |
 | `pnpm lint:dpdm` / `pnpm lint:dpdm:renderer`           | Check for circular dependencies from the main / renderer entry point.                                                |
-| `pnpm lint:style`                                      | Run Stylelint on styles under `src/` **with automatic fixes**.                                                       |
+| `pnpm lint:style:check` / `pnpm lint:style`            | Check styles under `src/` / apply Stylelint fixes. |
 | `pnpm lint:style:themes`                               | Run Stylelint on `resources/theme/*.css` **with automatic fixes**.                                                   |
-| `pnpm prepare`                                         | Download themes and install Husky composables.                                                                       |
+| `pnpm prepare`                                         | Download themes and install Husky hooks.                                                                       |
 | `pnpm prepare:7za`                                     | Download `resources/7za.exe` for the current Node architecture for Windows builds.                                   |
 | `pnpm prepare:plugin-runtime`                          | Stage the experimental bundled npm runtime for the current platform and architecture.                                |
 | `pnpm postinstall` / `pnpm postuninstall`              | Prepare native dependencies. `postinstall` also installs the Electron executable.                                         |
@@ -86,13 +86,15 @@ For a new language, add JSON files in both locale directories and update both re
 
 ## Packaging and plugin development
 
-Compiled code goes to `out/`; installers and archives go to `dist_electron/`. Targets, assets, and composables are configured in [electron-builder.cjs](electron-builder.cjs). Use a host with the required platform toolchain; a platform script alone does not provide cross-compilation tools.
+Compiled code goes to `out/`; installers and archives go to `dist_electron/`. Targets, assets, and packaging hooks are configured in [electron-builder.cjs](electron-builder.cjs). Use a host with the required platform toolchain; a platform script alone does not provide cross-compilation tools.
 
 The pnpm configuration installs x64 and ARM64 optional binaries for the host OS. Build Windows on Windows, macOS on macOS, and Linux on a glibc host; CI uses a native runner for each OS/architecture pair. Sharp and its `@img` binaries must remain external to the JavaScript bundle and unpacked from ASAR. Sharp 0.35.5 requires Node-API 9 / Node.js 20.9 or newer; this project's Node 24 minimum and Electron 45 satisfy that requirement. Linux binaries require glibc 2.28 or newer, and x64 requires SSE4.2. The desktop targets do not include 32-bit Windows or musl Linux.
 
 Sharp documents a [Linux/Electron GLib conflict](https://sharp.pixelplumbing.com/install/#electron-and-linux), reproduced by our checks on Ubuntu ARM64 with both 0.34.4 and 0.35.5. The Sharp loader patch selects the official `@img/sharp-wasm32` build only inside Linux Electron. Keep this dependency pinned to the same version as Sharp and retain the patch for both its CommonJS and ESM loaders. Windows, macOS and standalone Node continue to use native Sharp.
 
-The [WebAssembly backend](https://sharp.pixelplumbing.com/install/#webassembly) supports PicList's SVG path-based text watermarks. Its SVG renderer omits text shaping, so the loader patch uses `@resvg/resvg-js` to convert SVG text to vector outlines before processing, including file, buffer, stream and composite inputs. Keep `@resvg` unpacked from ASAR. Sharp's native text input and tiled pyramid output remain unavailable. Large-image throughput and memory limits can differ from the native build. The `Build and validate` workflow checks image resizing, PNG/WebP encoding, SVG rasterization and the selected Sharp backend inside the packaged Electron app on native Windows, macOS and Ubuntu x64/ARM64 runners. These smoke checks do not cover every image-processing option, Linux distribution or third-party plugin. Sharp 0.35 also changes the AVIF quality scale, so the same quality value can produce different sizes or visual results.
+The [WebAssembly backend](https://sharp.pixelplumbing.com/install/#webassembly) supports PicList's SVG path-based text watermarks. Its SVG renderer omits text shaping. For SVG files, buffers, and composite overlays, the loader patch uses `@resvg/resvg-js` to convert text to vector outlines. When an SVG is piped into Sharp, Sharp collects the chunks into a single buffer before the patch outlines its text. Keep `@resvg` unpacked from ASAR. Sharp's native text input and tiled pyramid output remain unavailable. Large-image throughput and memory limits can differ from the native build.
+
+The `Build and validate` workflow checks image resizing, PNG/WebP encoding, SVG rasterization and the selected Sharp backend inside the packaged Electron app on native Windows, macOS and Ubuntu x64/ARM64 runners. These smoke checks do not cover every image-processing option, Linux distribution or third-party plugin. Sharp 0.35 also changes the AVIF quality scale, so the same quality value can produce different sizes or visual results.
 
 The other patches in `pnpm-workspace.yaml` let electron-updater compare cached update metadata with Node’s built-in equality check and fetch-blob use the native `DOMException` for file reads. Keep the matching dependency overrides in sync when upgrading either package.
 
@@ -116,19 +118,20 @@ The `beforePack` hook stages the plugin runtime for each packaging target automa
 
 ## Checks and submitting changes
 
-The [Build and validate workflow](.github/workflows/build-validate.yml) runs on every push, pull request and merge queue entry, and can also be started manually. It runs the checks below, compiles and packages the application on six native OS/architecture runners, then launches each packaged executable using Playwright. A fresh temporary profile opens the main window with update checks, the upload server, clipboard uploads and global shortcuts disabled. Validation covers preload IPC, image processing, Gallery/Settings navigation, runtime errors and a clean exit. Reports and screenshots from this synthetic profile are retained as workflow artifacts for seven days; application logs and configuration files are not uploaded.
+Start the [Build and validate workflow](.github/workflows/build-validate.yml) manually from GitHub Actions. Its only trigger is `workflow_dispatch`. It runs the checks below, compiles and packages the application on six native OS/architecture runners, then launches each packaged executable using Playwright. A fresh temporary profile opens the main window with update checks, the upload server, clipboard uploads and global shortcuts disabled. Validation covers preload IPC, image processing, Gallery/Settings navigation, runtime errors and a clean exit. Reports and screenshots from this synthetic profile are retained as workflow artifacts for seven days; application logs and configuration files are not uploaded.
 
-Use the `Build and runtime validation` status check for branch protection to require all jobs to pass. These checks package an unpacked application (`electron-builder --dir`); installer formats, signing, notarization and publishing remain in the manually dispatched release workflow. Cloud uploads and other credential-dependent operations still need separate validation. Generated validation scripts and profiles stay in runner temporary storage; keep local checks under `R:\tmp` rather than adding test files to the project.
+The `Build and runtime validation` job summarizes the quality checks and all six unpacked builds (`electron-builder --dir`). Use the [release workflow](.github/workflows/buid_arch.yml) for installers, signing, notarization, and publishing. Test credential-dependent operations such as cloud uploads separately. Keep generated validation scripts and profiles in a temporary directory outside the checkout.
 
 For code changes, run the applicable checks before submitting:
 
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm lint:style:check
 pnpm lint:dpdm
 pnpm lint:dpdm:renderer
 ```
 
 Use the style scripts when changing styles, and inspect their automatic fixes. For UI, provider, or plugin changes, also exercise the affected behavior in `pnpm dev`; the release tests do not cover those flows. Keep credentials and private file contents out of logs, screenshots, and issue reports.
 
-Remove temporary debugging code, stage only the intended files, and use `pnpm cz` for the commit prompt. The pre-commit hook runs `pnpm lint:fix`, which can modify files; review and stage those fixes as needed. The commit-msg hook validates messages with the project's node-bump-version convention.
+Remove temporary debugging code, stage only the intended files, and use `pnpm cz` for the commit prompt. The pre-commit hook runs lint-staged on matching staged files. It stages ESLint and Stylelint fixes automatically and restores unstaged edits in partially staged files. The commit-msg hook validates messages with the project's node-bump-version convention.

@@ -39,7 +39,7 @@ pnpm dev
 | `pnpm typecheck`                                       | 执行 `vue-tsc --noEmit`。                                                                |
 | `pnpm lint` / `pnpm lint:fix`                          | 检查 JavaScript、TypeScript、Vue 和配置范围内的 JSON 文件 / 自动修复 ESLint 问题。       |
 | `pnpm lint:dpdm` / `pnpm lint:dpdm:renderer`           | 从主进程 / 渲染进程入口检查循环依赖。                                                    |
-| `pnpm lint:style`                                      | 检查 `src/` 下的样式，**会自动修复文件**。                                               |
+| `pnpm lint:style:check` / `pnpm lint:style`            | 检查 `src/` 下的样式 / 自动修复 Stylelint 问题。 |
 | `pnpm lint:style:themes`                               | 检查 `resources/theme/*.css`，**会自动修复文件**。                                       |
 | `pnpm prepare`                                         | 下载主题并安装 Husky 钩子。                                                              |
 | `pnpm prepare:7za`                                     | 按当前 Node 架构下载 Windows 构建所需的 `resources/7za.exe`。                            |
@@ -92,7 +92,9 @@ pnpm 会为当前系统安装 x64 和 ARM64 可选二进制依赖。Windows、ma
 
 Sharp 记录了 [Linux/Electron GLib 冲突](https://sharp.pixelplumbing.com/install/#electron-and-linux)，验证中在 Ubuntu ARM64 的 0.34.4 和 0.35.5 上均复现。Sharp 加载器补丁仅在 Linux Electron 中选择官方 `@img/sharp-wasm32` 构建。请将该依赖与 Sharp 固定在相同版本，并保留 CommonJS 和 ESM 两种加载器的补丁。Windows、macOS 和独立 Node 进程继续使用原生 Sharp。
 
-[WebAssembly 后端](https://sharp.pixelplumbing.com/install/#webassembly)支持 PicList 将文字转为 SVG 路径的水印功能。它的 SVG 渲染器未编译文字排版支持，因此加载器补丁使用 `@resvg/resvg-js` 将 SVG 文字转为矢量轮廓，覆盖文件、Buffer、流和合成输入；`@resvg` 必须保持在 ASAR 外。Sharp 原生文字输入和金字塔切片输出仍不可用。大图处理速度和内存限制可能与原生构建不同。`Validate native dependencies` 工作流会在 Windows、macOS 和 Ubuntu 的 x64/ARM64 原生运行器中验证 Electron 和 ASAR 内的编码、SVG 文字、水印、动画、元数据清理与并发处理，并确认实际使用的后端；这些检查不代表覆盖全部 Linux 发行版或第三方插件。Sharp 0.35 还调整了 AVIF 质量标尺，相同质量参数可能产生不同体积或观感。
+[WebAssembly 后端](https://sharp.pixelplumbing.com/install/#webassembly)支持 PicList 将文字转为 SVG 路径的水印功能。它的 SVG 渲染器未编译文字排版支持，因此加载器补丁使用 `@resvg/resvg-js` 将 SVG 文字转为矢量轮廓，适用于 SVG 文件、Buffer 和合成叠加层。通过管道传入 SVG 时，Sharp 会先将数据块合并为一个 Buffer，补丁再将其中的文字转为轮廓。`@resvg` 必须保持在 ASAR 外。Sharp 原生文字输入和金字塔切片输出仍不可用。大图处理速度和内存限制可能与原生构建不同。
+
+`Build and validate` 工作流会在 Windows、macOS 和 Ubuntu 的 x64/ARM64 原生运行器中启动打包后的应用，检查图片缩放、PNG/WebP 编码、SVG 栅格化以及实际使用的 Sharp 后端。Sharp 0.35 还调整了 AVIF 质量标尺，相同质量参数可能产生不同体积或观感。
 
 例如，在已安装所需 C++ 工具的 Windows 上执行：
 
@@ -112,15 +114,18 @@ pnpm build:mac default --arm64 --publish never
 
 ## 检查与提交
 
+在 GitHub Actions 中手动启动 [Build and validate 工作流](.github/workflows/build-validate.yml)，其唯一触发事件为 `workflow_dispatch`。`Build and runtime validation` 汇总代码检查及六组解包构建（`electron-builder --dir`）的启动验证结果。安装包生成、签名、公证和发布由[发布工作流](.github/workflows/buid_arch.yml)处理。本地验证脚本和临时配置请放在仓库外的临时目录中。
+
 修改代码后，提交前运行适用的检查：
 
 ```bash
 pnpm typecheck
 pnpm lint
+pnpm lint:style:check
 pnpm lint:dpdm
 pnpm lint:dpdm:renderer
 ```
 
 修改样式时使用对应的样式检查脚本，并检查自动修复结果。修改界面、平台适配或插件时，还应通过 `pnpm dev` 验证相关功能；发布测试不覆盖这些流程。日志、截图和问题报告中不要包含凭据或私有文件内容。
 
-清理临时调试代码，只暂存本次需要提交的文件，然后使用 `pnpm cz` 打开提交向导。pre-commit 钩子会执行 `pnpm lint:fix`，可能修改文件，请检查并按需重新暂存。commit-msg 钩子按照项目的 node-bump-version 规范校验提交信息。
+清理临时调试代码，只暂存本次需要提交的文件，然后使用 `pnpm cz` 打开提交向导。pre-commit 钩子使用 lint-staged 检查匹配的暂存文件，自动暂存 ESLint 和 Stylelint 的修复，并恢复部分暂存文件中未暂存的修改。commit-msg 钩子按照项目的 node-bump-version 规范校验提交信息。

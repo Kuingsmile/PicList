@@ -30,7 +30,8 @@
     "lint:dpdm": "dpdm -T --tsconfig ./tsconfig.json --no-tree --no-warning --exit-code circular:1 src/main/index.ts",
     "lint:dpdm:renderer": "dpdm -T --tsconfig ./tsconfig.json --no-tree --no-warning --exit-code circular:1 src/renderer/main.ts",
     "lint:fix": "eslint --fix --ext .js,.jsx,.ts,.tsx,.vue src/ scripts/ .",
-    "lint:style": "stylelint \"src/**/*.(vue|less|scss|css)\" --fix",
+    "lint:style": "pnpm lint:style:check --fix",
+    "lint:style:check": "stylelint \"src/**/*.{vue,less,scss,css}\"",
     "lint:style:themes": "stylelint \"resources/theme/*.css\" --fix",
     "prepare": "node ./scripts/prepare.js --type=themes && husky",
     "prepare:7za": "node ./scripts/prepare.js --type=7zip",
@@ -134,6 +135,7 @@
     "globals": "^17.14.0",
     "husky": "^9.1.7",
     "js-yaml": "^5.5.0",
+    "lint-staged": "^17.6.2",
     "mitt": "^3.0.1",
     "node-bump-version": "^3.1.0",
     "npm": "12.2.3",
@@ -164,6 +166,10 @@
     "vue-tsc": "^3.3.14"
   },
   "packageManager": "pnpm@12.21.0",
+  "lint-staged": {
+    "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,vue,json,jsonc,json5}": "eslint --fix",
+    "src/**/*.{vue,less,scss,css}": "stylelint --fix"
+  },
   "engines": {
     "node": "^24.15.0 || >=26.0.0"
   },
