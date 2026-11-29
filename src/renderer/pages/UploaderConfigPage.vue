@@ -242,10 +242,15 @@
     </CustomModal>
 
     <LocalFileServerDialog v-if="type === 'local' && fileServerVisible" v-model:visible="fileServerVisible" />
-    <CustomModal v-model:visible="editorVisible" :title="t('common.edit')">
-      <Editor v-model="editorContent" language="javascript" />
+    <CustomModal
+      :visible="editorVisible"
+      :close-disabled="savingEditor"
+      :title="t('common.edit')"
+      @update:visible="closeEditor"
+    >
+      <Editor v-model="editorContent" language="javascript" @save="saveEditorContent" />
       <template #footer>
-        <CustomButton type="secondary" :text="t('common.cancel')" @click="editorVisible = false" />
+        <CustomButton type="secondary" :text="t('common.cancel')" :disabled="savingEditor" @click="closeEditor" />
         <CustomButton :text="t('common.save')" :loading="savingEditor" @click="saveEditorContent" />
       </template>
     </CustomModal>
@@ -282,10 +287,12 @@ import CustomModal from '@/components/common/CustomModal.vue'
 import SettingCard from '@/components/common/SettingCard.vue'
 import LocalFileServerDialog from '@/components/settings/LocalFileServerDialog.vue'
 import useConfirm from '@/composables/useConfirm'
+import { useEditorDraft } from '@/composables/useEditorDraft'
 import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import { PICBEDS_PAGE, UPLOADER_CONFIG_PAGE } from '@/router/config'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { configPaths } from '@/utils/configPaths'
 import { normalizeScriptFileName } from '@/utils/scriptFileName'
@@ -311,10 +318,8 @@ const curConfigList = ref<IUploaderConfigListItem[]>([])
 const defaultConfigId = ref('')
 const scriptsListVisible = ref(false)
 const scriptsList = ref<string[]>([])
-const editorVisible = ref(false)
+const { editorVisible, editorContent, savingEditor, openDraft, finishSave, closeEditor } = useEditorDraft()
 const fileServerVisible = ref(false)
-const editorContent = ref('')
-const savingEditor = ref(false)
 const duplicateVisible = ref(false)
 const duplicateName = ref('')
 const duplicateNameConflict = ref(false)
@@ -358,7 +363,7 @@ async function selectItem(id: string) {
     return
   }
   if (defaultPicBedG.value === type.value) {
-    window.electron.sendRPC(
+    rendererIpc.sendRPC(
       IRPCActionType.TRAY_SET_TOOL_TIP,
       `${type.value} ${curConfigList.value.find(item => item._id === id)?._configName || ''}`,
     )
@@ -367,7 +372,7 @@ async function selectItem(id: string) {
 }
 
 async function getCurrentConfigList() {
-  const configList = await window.electron.triggerRPC<IUploaderConfigItem>(
+  const configList = await rendererIpc.triggerRPC<IUploaderConfigItem>(
     IRPCActionType.PICBED_GET_CONFIG_LIST,
     type.value,
   )
@@ -465,13 +470,13 @@ async function setDefaultPicBed(type: string) {
   )
     return
   const currentConfigName = curConfigList.value.find(item => item._id === defaultConfigId.value)?._configName
-  window.electron.sendRPC(IRPCActionType.TRAY_SET_TOOL_TIP, `${type} ${currentConfigName || ''}`)
+  rendererIpc.sendRPC(IRPCActionType.TRAY_SET_TOOL_TIP, `${type} ${currentConfigName || ''}`)
   updatePicBeds()
   message.success(t('pages.uploaderConfig.setSuccess'))
 }
 
 async function getScriptsList() {
-  const scriptsFiles = await window.electron.triggerRPC<Record<string, any>>(IRPCActionType.LIST_SCRIPTS_FILES, [
+  const scriptsFiles = await rendererIpc.triggerRPC<Record<string, any>>(IRPCActionType.LIST_SCRIPTS_FILES, [
     'uploader',
     'advancedplist',
   ])
@@ -509,12 +514,11 @@ async function openEditScripts(scriptName: string, mode: 'edit' | 'new' = 'edit'
   editingScriptName.value = scriptName
   if (mode === 'edit') {
     const filePath = ['uploader', 'advancedplist', editingScriptName.value]
-    const content = (await window.electron.triggerRPC<string>(IRPCActionType.READ_SCRIPTS_FILE, filePath)) || ''
-    editorContent.value = content
+    const content = (await rendererIpc.triggerRPC<string>(IRPCActionType.READ_SCRIPTS_FILE, filePath)) || ''
+    openDraft(content)
   } else {
-    editorContent.value = await getTemplate()
+    openDraft(await getTemplate())
   }
-  editorVisible.value = true
 }
 
 async function saveEditorContent() {
@@ -525,7 +529,7 @@ async function saveEditorContent() {
   try {
     await invokeRPC(IRPCActionType.WRITE_SCRIPT_FILE, file, content)
     message.success(t('pages.settings.advanced.saveFileSuccess'))
-    if (editorContent.value === content) editorVisible.value = false
+    finishSave(content)
     await getScriptsList()
   } catch (error) {
     showRpcError(error)

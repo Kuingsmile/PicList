@@ -77,8 +77,8 @@ import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import { useGitHubAuth } from '@/composables/scripts/useGitHubAuth'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { getRawData } from '#/utils/rawData'
 
 const visible = defineModel<boolean>('visible', { required: true })
 const { script } = defineProps<{ script: IStringKeyMap | null }>()
@@ -118,15 +118,15 @@ async function handleShareScript() {
 
   sharingScript.value = true
   try {
-    const result = await window.electron.triggerRPC<{ success: boolean; prUrl?: string; error?: string }>(
+    const result = await rendererIpc.triggerRPC<{ success: boolean; prUrl?: string; error?: string }>(
       IRPCActionType.SCRIPT_MARKETPLACE_SHARE,
-      getRawData(script.filePath),
+      script.filePath,
       Object.fromEntries(Object.entries(shareMetadata.value).map(([key, value]) => [key, value.trim()])),
     )
     if (result?.success) {
       message.success(t('pages.scripts.marketplace.shareSuccess'))
       visible.value = false
-      if (result.prUrl) window.electron.sendRPC(IRPCActionType.OPEN_URL, result.prUrl)
+      if (result.prUrl) rendererIpc.sendRPC(IRPCActionType.OPEN_URL, result.prUrl)
     } else {
       message.error(`${t('pages.scripts.marketplace.shareFailed')}: ${result?.error || 'Unknown error'}`)
     }

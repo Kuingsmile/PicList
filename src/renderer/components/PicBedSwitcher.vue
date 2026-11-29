@@ -413,6 +413,7 @@ import useMessage from '@/composables/useMessage'
 import { type IPickerGroup, usePicBedPicker } from '@/composables/usePicBedPicker'
 import { usePopupListeners } from '@/composables/usePopupListeners'
 import { PICBEDS_PAGE, UPLOADER_CONFIG_PAGE } from '@/router/config'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -664,7 +665,7 @@ async function openEditConfig(target: IUploadTarget) {
     const version = loadVersion
     switching.value = true
     pendingKey.value = targetKey(target)
-    const profiles = await window.electron
+    const profiles = await rendererIpc
       .triggerRPC<IUploaderConfigItem>(IRPCActionType.PICBED_GET_CONFIG_LIST, target.type)
       .catch(() => undefined)
     switching.value = false
@@ -716,7 +717,7 @@ async function loadTargets() {
   loading.value = true
   loadFailed.value = false
   try {
-    const result = await window.electron.triggerRPC<IUploadTarget[]>(IRPCActionType.PICBED_GET_UPLOAD_TARGETS)
+    const result = await rendererIpc.triggerRPC<IUploadTarget[]>(IRPCActionType.PICBED_GET_UPLOAD_TARGETS)
     if (!Array.isArray(result)) throw new Error('Invalid upload targets')
     if (version === loadVersion) targets.value = result
   } catch {

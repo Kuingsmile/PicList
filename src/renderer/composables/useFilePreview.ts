@@ -3,7 +3,7 @@ import { computed, onScopeDispose, shallowRef } from 'vue'
 import { loadFilePreview, type PreviewKind, type PreviewSource } from '@/manage/utils/filePreview'
 
 export function useFilePreview() {
-  const preview = shallowRef<{ kind: PreviewKind; content: string; mimeType?: string }>()
+  const preview = shallowRef<{ kind: PreviewKind; content: string }>()
   let controller: AbortController | undefined
   let objectUrl = ''
 
@@ -24,12 +24,13 @@ export function useFilePreview() {
       // RPCs cannot be cancelled; an older request must never reopen a preview.
       if (request.signal.aborted) return
       if (typeof content === 'string') {
-        preview.value = { kind, content, mimeType: source.mimeType }
+        preview.value = { kind, content }
       } else {
-        objectUrl = URL.createObjectURL(content)
         // Servers may return application/octet-stream, and blob URLs have no file extension.
-        const mimeType = /^(video|audio)\//.test(content.type) ? content.type : source.mimeType
-        preview.value = { kind, content: objectUrl, mimeType }
+        const needsMediaType = (kind === 'audio' || kind === 'video') && !/^(video|audio)\//.test(content.type)
+        const blob = needsMediaType && source.mimeType ? content.slice(0, content.size, source.mimeType) : content
+        objectUrl = URL.createObjectURL(blob)
+        preview.value = { kind, content: objectUrl }
       }
     } catch (error) {
       if (!request.signal.aborted) throw error
@@ -45,10 +46,6 @@ export function useFilePreview() {
     })
   }
 
-  const videoSources = computed(() =>
-    preview.value?.kind === 'video' ? [{ src: preview.value.content, type: preview.value.mimeType }] : [],
-  )
-
   onScopeDispose(close)
-  return { preview, videoSources, open, close, visible }
+  return { preview, open, close, visible }
 }

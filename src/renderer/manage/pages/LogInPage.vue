@@ -499,6 +499,7 @@ import { getConfig, removeConfig, saveConfig } from '@/manage/services/configSer
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { formObjToTableData } from '@/manage/utils/filePresentation'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -788,7 +789,7 @@ watch(activePlatform, async key => {
     ?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
 })
 
-const openUrl = (url: string) => window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
+const openUrl = (url: string) => rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)
 
 function openBucketPageSetting() {
   router.push({
@@ -924,7 +925,7 @@ async function getCurrentConfigList() {
 async function goConfigPage() {
   const lang = (await getConfig(configPaths.settings.language)) || II18nLanguage.ZH_CN
   const url = `https://piclist.cn/${lang === II18nLanguage.EN ? 'en/' : ''}manage#configuration-page`
-  window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
+  rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)
 }
 
 onMounted(async () => {

@@ -1,6 +1,6 @@
 import { getAuthHeader } from './digestAuth'
 
-export type PreviewKind = 'image' | 'video' | 'markdown' | 'text'
+export type PreviewKind = 'image' | 'audio' | 'video' | 'markdown' | 'text'
 
 interface WebdavCredentials {
   authType?: string
@@ -52,7 +52,7 @@ export async function fetchPreviewResponse(url: string, signal: AbortSignal, web
 
 export async function loadFilePreview(kind: PreviewKind, source: PreviewSource, signal: AbortSignal) {
   signal.throwIfAborted()
-  const isMedia = kind === 'image' || kind === 'video'
+  const isMedia = kind === 'image' || kind === 'video' || kind === 'audio'
   if (source.read) {
     const bytes = await source.read()
     signal.throwIfAborted()

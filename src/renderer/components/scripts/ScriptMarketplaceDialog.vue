@@ -234,8 +234,8 @@ import MultiSelect from '@/components/common/MultiSelect.vue'
 import { useGitHubAuth } from '@/composables/scripts/useGitHubAuth'
 import { useScriptCategories } from '@/composables/scripts/useScriptCategories'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { getRawData } from '#/utils/rawData'
 
 interface IScriptMeta {
   name: string
@@ -284,8 +284,7 @@ async function fetchScripts() {
   loading.value = true
   loadFailed.value = false
   try {
-    scripts.value =
-      (await window.electron.triggerRPC<IScriptMeta[]>(IRPCActionType.SCRIPT_MARKETPLACE_FETCH_LIST)) || []
+    scripts.value = (await rendererIpc.triggerRPC<IScriptMeta[]>(IRPCActionType.SCRIPT_MARKETPLACE_FETCH_LIST)) || []
   } catch (error) {
     console.error('Failed to fetch marketplace scripts:', error)
     loadFailed.value = true
@@ -298,10 +297,7 @@ async function downloadScript(script: IScriptMeta) {
   if (downloading.has(script.downloadUrl)) return
   downloading.add(script.downloadUrl)
   try {
-    const result = await window.electron.triggerRPC<boolean>(
-      IRPCActionType.SCRIPT_MARKETPLACE_DOWNLOAD,
-      getRawData(script),
-    )
+    const result = await rendererIpc.triggerRPC<boolean>(IRPCActionType.SCRIPT_MARKETPLACE_DOWNLOAD, script)
     if (result) {
       message.success(t('pages.scripts.marketplace.downloadSuccess'))
       emit('downloaded')
@@ -317,7 +313,7 @@ async function downloadScript(script: IScriptMeta) {
 }
 
 function openMarketplaceRepo() {
-  window.electron.sendRPC(IRPCActionType.OPEN_URL, 'https://github.com/Kuingsmile/piclist-ScriptsHub')
+  rendererIpc.sendRPC(IRPCActionType.OPEN_URL, 'https://github.com/Kuingsmile/piclist-ScriptsHub')
 }
 
 watch(visible, isVisible => {

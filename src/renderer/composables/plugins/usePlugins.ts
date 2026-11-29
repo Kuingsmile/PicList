@@ -1,9 +1,10 @@
-import { computed, onBeforeMount, onBeforeUnmount, ref, toRaw } from 'vue'
+import { computed, onBeforeMount, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import useConfirm from '@/composables/useConfirm'
 import { usePicBed } from '@/composables/useGlobal'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import {
   HIDE_LOADING,
@@ -17,7 +18,6 @@ import {
   UPDATE_SUCCESS,
 } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { getRawData } from '#/utils/rawData'
 
 import { usePluginRegistry } from './usePluginRegistry'
 export function usePlugins() {
@@ -149,11 +149,11 @@ export function usePlugins() {
   }
 
   async function buildContextMenu(plugin: IPicGoPlugin) {
-    window.electron.sendRPC(IRPCActionType.SHOW_PLUGIN_PAGE_MENU, getRawData(plugin))
+    rendererIpc.sendRPC(IRPCActionType.SHOW_PLUGIN_PAGE_MENU, plugin)
   }
 
   function getPluginList() {
-    window.electron.sendRPC(IRPCActionType.PLUGIN_GET_LIST)
+    rendererIpc.sendRPC(IRPCActionType.PLUGIN_GET_LIST)
   }
 
   async function installPlugin(item: IPicGoPlugin) {
@@ -168,16 +168,16 @@ export function usePlugins() {
       if (!proceed) return
     }
     setInstalling(item.fullName, true)
-    window.electron.sendRPC(IRPCActionType.PLUGIN_INSTALL, item.fullName)
+    rendererIpc.sendRPC(IRPCActionType.PLUGIN_INSTALL, item.fullName)
   }
 
   function updatePlugin(item: IPicGoPlugin) {
     item.ing = true
-    window.electron.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, [item.fullName])
+    rendererIpc.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, [item.fullName])
   }
 
   function reloadApp() {
-    window.electron.sendRPC(IRPCActionType.RELOAD_APP)
+    rendererIpc.sendRPC(IRPCActionType.RELOAD_APP)
   }
 
   async function handleReload() {
@@ -225,11 +225,11 @@ export function usePlugins() {
   }
 
   function goAwesomeList() {
-    window.electron.sendRPC(IRPCActionType.OPEN_URL, 'https://github.com/PicGo/Awesome-PicGo')
+    rendererIpc.sendRPC(IRPCActionType.OPEN_URL, 'https://github.com/PicGo/Awesome-PicGo')
   }
 
   function handleImportLocalPlugin() {
-    window.electron.sendRPC(IRPCActionType.PLUGIN_IMPORT_LOCAL)
+    rendererIpc.sendRPC(IRPCActionType.PLUGIN_IMPORT_LOCAL)
     loading.value = true
   }
 
@@ -238,7 +238,7 @@ export function usePlugins() {
     pluginList.value.forEach(item => {
       item.ing = true
     })
-    window.electron.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, toRaw(pluginNameList.value))
+    rendererIpc.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, pluginNameList.value)
   }
   let subscriptions: (() => void)[] = []
   onBeforeMount(async () => {

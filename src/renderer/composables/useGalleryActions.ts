@@ -6,10 +6,10 @@ import useMessage from '@/composables/useMessage'
 import { getConfig } from '@/services/configService'
 import $$db from '@/services/galleryDatabase'
 import ALLApi from '@/services/galleryDeletionService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { picBedsCanbeDeleted } from '@/utils/static'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { getRawData } from '#/utils/rawData'
 interface GalleryActionOptions {
   choosedList: IObjT<boolean>
   updateGallery: () => Promise<boolean>
@@ -28,7 +28,7 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
   async function copy(item: ImgInfo) {
     let result: [string, string] | undefined
     try {
-      result = await window.electron.triggerRPC<[string, string]>(IRPCActionType.GALLERY_PASTE_TEXT, getRawData(item))
+      result = await rendererIpc.triggerRPC<[string, string]>(IRPCActionType.GALLERY_PASTE_TEXT, item)
       if (!result?.[0]?.trim()) throw new Error('Missing gallery link')
     } catch {
       message.error(t('pages.gallery.copyLinkFailed'))
@@ -69,7 +69,7 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
       if (isNeedDeleteCloudFile) {
         let deleted = false
         try {
-          deleted = await ALLApi.delete(getRawData(file))
+          deleted = await ALLApi.delete(file)
         } catch {
           // A failed cloud request must leave the local record available for retry.
         }
@@ -80,9 +80,8 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
       }
       await $$db.removeById(item.id!)
       delete choosedList[item.id]
-      window.electron.sendRPC(IRPCActionType.GALLERY_REMOVE_RUN_SCRIPTS, getRawData(item))
-      const args = getRawData(file)
-      window.electron.sendRPC(IRPCActionType.GALLERY_REMOVE_FILES, [args])
+      rendererIpc.sendRPC(IRPCActionType.GALLERY_REMOVE_RUN_SCRIPTS, item)
+      rendererIpc.sendRPC(IRPCActionType.GALLERY_REMOVE_FILES, [file])
       await updateGallery()
       nextTick(() => {
         refresh()
@@ -134,11 +133,11 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
         }
         files.push(file)
         delete choosedList[key]
-        window.electron.sendRPC(IRPCActionType.GALLERY_REMOVE_RUN_SCRIPTS, getRawData(file))
+        rendererIpc.sendRPC(IRPCActionType.GALLERY_REMOVE_RUN_SCRIPTS, file)
       }
 
       if (files.length) {
-        window.electron.sendRPC(IRPCActionType.GALLERY_REMOVE_FILES, getRawData(files))
+        rendererIpc.sendRPC(IRPCActionType.GALLERY_REMOVE_FILES, files)
       }
       await updateGallery()
       nextTick(() => {
@@ -168,9 +167,9 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
         for (const imageIDListItem of imageIDList) {
           const item = await $$db.getById<ImgInfo>(imageIDListItem)
           if (item) {
-            const result = await window.electron.triggerRPC<[string, string]>(
+            const result = await rendererIpc.triggerRPC<[string, string]>(
               IRPCActionType.GALLERY_PASTE_TEXT,
-              getRawData(item),
+              item,
               false,
             )
             if (!result?.[0]?.trim()) {

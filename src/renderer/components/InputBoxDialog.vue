@@ -43,6 +43,7 @@ import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import $bus from '@/utils/bus'
 import { CANCEL_INPUT_BOX, SHOW_INPUT_BOX, SHOW_INPUT_BOX_RESPONSE } from '#/constants/ipcChannels'
 
@@ -133,7 +134,7 @@ function handleInputBoxConfirm() {
 
 function respondToRequest(request: InputBoxRequest, value: string) {
   if (request.fromMain) {
-    window.electron.sendToMain(SHOW_INPUT_BOX, value, request.requestId)
+    rendererIpc.sendToMain(SHOW_INPUT_BOX, value, request.requestId)
   } else {
     // Local URL input belongs to the upload page; plugin replies must never start URL uploads.
     $bus.emit(SHOW_INPUT_BOX_RESPONSE, value)

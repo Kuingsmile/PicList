@@ -1,6 +1,7 @@
 import { ulid } from 'ulid'
 import { v4 as uuidv4 } from 'uuid'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { customStrMatch, randomStringGenerator } from '#/utils/strings'
 
@@ -111,7 +112,7 @@ export async function renameFile(
       if (/{sha1(?:-[0-9]+)?}/i.test(customRenameFormat)) algorithms.push('sha1')
       if (/{sha256(?:-[0-9]+)?}/i.test(customRenameFormat)) algorithms.push('sha256')
       if (!algorithms.length) return renameFileNameWithCustomString(oldName, customRenameFormat)
-      const hashes = await window.electron.triggerRPC<Record<HashAlgorithm, string>>(
+      const hashes = await rendererIpc.triggerRPC<Record<HashAlgorithm, string>>(
         IRPCActionType.MANAGE_HASH_UPLOAD_FILE,
         filePath,
         algorithms,

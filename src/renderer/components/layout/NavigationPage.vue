@@ -76,8 +76,8 @@
     </div>
   </nav>
 
-  <FirstTimeGuide ref="guideRef" />
-  <PicBedQrCodeDialog />
+  <FirstTimeGuide v-if="guideVisible" :key="guideSession" @close="closeGuide" />
+  <PicBedQrCodeDialog v-if="qrVisible" v-model:visible="qrVisible" v-model:selected="selectedPicBeds" />
 </template>
 
 <script setup lang="ts">
@@ -95,14 +95,12 @@ import {
 } from '@lucide/vue'
 import { useMediaQuery, useStorage } from '@vueuse/core'
 import pkg from 'root/package.json'
-import { type Component, computed, onBeforeMount, onBeforeUnmount, useTemplateRef } from 'vue'
+import { type Component, computed, defineAsyncComponent, onBeforeMount, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
-import FirstTimeGuide from '@/components/FirstTimeGuide.vue'
 import NavigationPicBedGroup from '@/components/layout/NavigationPicBedGroup.vue'
 import { navItemBase, navItemState } from '@/components/layout/navStyles'
-import PicBedQrCodeDialog from '@/components/layout/PicBedQrCodeDialog.vue'
 import ThemeSwitcher from '@/components/ui/ThemeSwitcher.vue'
 import {
   GALLERY_PAGE,
@@ -115,7 +113,8 @@ import {
   SHORTKEY_PAGE,
   UPLOAD_PAGE,
 } from '@/router/config'
-import { SHOW_FIRST_TIME_GUIDE } from '#/constants/ipcChannels'
+import { rendererIpc } from '@/services/rendererIpc'
+import { SHOW_FIRST_TIME_GUIDE, SHOW_MAIN_PAGE_QRCODE } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 interface NavigationItem {
@@ -134,7 +133,13 @@ const isCollapsed = useStorage('navigation-collapsed', false)
 const compactNavigation = useMediaQuery('(max-width: 767px)')
 const collapsed = computed(() => isCollapsed.value || compactNavigation.value)
 const toggleLabel = computed(() => (collapsed.value ? t('navigation.expand') : t('navigation.collapse')))
-const guideRef = useTemplateRef('guideRef')
+const FirstTimeGuide = defineAsyncComponent(() => import('@/components/FirstTimeGuide.vue'))
+const PicBedQrCodeDialog = defineAsyncComponent(() => import('@/components/layout/PicBedQrCodeDialog.vue'))
+const hasSeenGuide = useStorage('has-seen-first-time-guide', false)
+const guideVisible = ref(false)
+const guideSession = ref(0)
+const qrVisible = ref(false)
+const selectedPicBeds = ref<string[]>([])
 
 const navigationItems = computed<NavigationItem[]>(() => [
   { id: 'upload', name: t('navigation.upload'), icon: UploadIcon, routes: [UPLOAD_PAGE] },
@@ -156,16 +161,36 @@ function isItemActive(item: NavigationItem) {
 }
 
 function openMenu() {
-  window.electron.sendRPC(IRPCActionType.SHOW_MAIN_PAGE_MENU)
+  rendererIpc.sendRPC(IRPCActionType.SHOW_MAIN_PAGE_MENU)
 }
 
 let removeGuideListener: () => void = () => {}
 
+let removeQrListener: () => void = () => {}
+let guideTimer: ReturnType<typeof setTimeout> | undefined
+
+function openGuide() {
+  clearTimeout(guideTimer)
+  guideSession.value++
+  guideVisible.value = true
+}
+
+function closeGuide() {
+  guideVisible.value = false
+  hasSeenGuide.value = true
+}
+
 onBeforeMount(() => {
-  removeGuideListener = window.electron.ipcRendererOn(SHOW_FIRST_TIME_GUIDE, () => guideRef.value?.restartGuide())
+  removeGuideListener = window.electron.ipcRendererOn(SHOW_FIRST_TIME_GUIDE, openGuide)
+  removeQrListener = window.electron.ipcRendererOn(SHOW_MAIN_PAGE_QRCODE, () => {
+    qrVisible.value = true
+  })
+  if (!hasSeenGuide.value) guideTimer = setTimeout(openGuide, 500)
 })
 
 onBeforeUnmount(() => {
   removeGuideListener()
+  removeQrListener()
+  clearTimeout(guideTimer)
 })
 </script>

@@ -1,5 +1,6 @@
 import { computed, reactive, type Ref, ref, watch } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { getGalleryFileIconSource, getGalleryPreviewSource, getJxlPreviewSource } from '@/utils/galleryPreview'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { PreviewCache } from '#/utils/previewCache'
@@ -161,7 +162,7 @@ export function useGalleryPreviews({
     const previewGeneration = jxlPreviewGeneration
     const previewRequestSource = isAlwaysForceReload.value ? addCacheBustParam(previewPath) : previewPath
     updateDisplayImageSource(item)
-    window.electron
+    rendererIpc
       .triggerRPC<string | undefined>(IRPCActionType.GALLERY_GET_JXL_PREVIEW, previewRequestSource, true)
       .then(previewSrc => {
         if (previewGeneration !== jxlPreviewGeneration || !activeJxlPreviewSources.value.has(previewPath)) {

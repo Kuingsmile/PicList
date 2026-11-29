@@ -93,6 +93,7 @@ import CustomModal from '@/components/common/CustomModal.vue'
 import CustomNavCard from '@/components/common/CustomNavCard.vue'
 import useConfirm from '@/composables/useConfirm'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import {
   DEFAULT_GALLERY_SNAPSHOT_LIMIT,
@@ -132,7 +133,7 @@ function formatSize(bytes: number) {
 }
 
 async function request<T>(request: GallerySyncRequest): Promise<T> {
-  const response = await window.electron.triggerRPC<T | { error: string }>(
+  const response = await rendererIpc.triggerRPC<T | { error: string }>(
     IRPCActionType.CONFIGURE_SYNC_GALLERY_DB,
     request,
   )

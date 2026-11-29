@@ -1,3 +1,4 @@
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, saveWithFeedback } from '@/services/rpcService'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getRawData } from '#/utils/rawData'
@@ -8,5 +9,5 @@ export function saveConfig(config: IObj | string, value?: any): Promise<boolean>
 }
 
 export async function getConfig<T>(key?: string): Promise<T | undefined> {
-  return await window.electron.triggerRPC<T>(IRPCActionType.PICLIST_GET_CONFIG, key)
+  return await rendererIpc.triggerRPC<T>(IRPCActionType.PICLIST_GET_CONFIG, key)
 }

@@ -1,5 +1,6 @@
 import { type Ref, ref, watch } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { MANAGE_DOWNLOAD_TASKS_CHANGED, MANAGE_UPLOAD_TASKS_CHANGED } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
 import type { TransferListKind, TransferTaskDiff, TransferTaskSnapshot } from '#/types/transferTasks'
@@ -45,7 +46,7 @@ export function useTransferTaskList<T extends IUploadTask | IDownloadTask>(
         clearTimeout(retryTimer)
         loading = true
         try {
-          const snapshot = await window.electron.triggerRPC<TransferTaskSnapshot<T>>(
+          const snapshot = await rendererIpc.triggerRPC<TransferTaskSnapshot<T>>(
             IRPCActionType.MANAGE_WATCH_TRANSFER_TASKS,
             kind,
             token,
@@ -75,7 +76,7 @@ export function useTransferTaskList<T extends IUploadTask | IDownloadTask>(
         clearTimeout(retryTimer)
         buffered.length = 0
         unsubscribe()
-        window.electron.sendRPC(IRPCActionType.MANAGE_UNWATCH_TRANSFER_TASKS, kind, token)
+        rendererIpc.sendRPC(IRPCActionType.MANAGE_UNWATCH_TRANSFER_TASKS, kind, token)
       })
       refreshCurrent = refresh
       void refresh()

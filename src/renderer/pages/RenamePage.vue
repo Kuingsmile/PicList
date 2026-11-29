@@ -96,6 +96,7 @@ import { computed, nextTick, onBeforeMount, onBeforeUnmount, onMounted, ref, use
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import { GET_RENAME_FILE_NAME, RENAME_FILE_NAME } from '#/constants/ipcChannels'
 
 defineOptions({ name: 'RenamePage' })
@@ -160,7 +161,7 @@ function reply(name: string) {
   if (!request.value || submitted.value) return
   submitted.value = true
   const { jobId, dialogId } = request.value
-  window.electron.sendToMain(`${RENAME_FILE_NAME}:${jobId}:${dialogId}`, {
+  rendererIpc.sendToMain(`${RENAME_FILE_NAME}:${jobId}:${dialogId}`, {
     jobId,
     dialogId,
     name,
@@ -189,7 +190,7 @@ function resetName() {
 }
 
 onBeforeMount(() => {
-  window.electron.sendToMain(GET_RENAME_FILE_NAME, '')
+  rendererIpc.sendToMain(GET_RENAME_FILE_NAME, '')
 })
 
 onMounted(() => {

@@ -1,11 +1,12 @@
 import { computed, onScopeDispose, type Ref, ref, shallowRef, watch } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { prepareGalleryItems } from '@/utils/galleryItems'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { GALLERY_READ_LIMIT } from '#/galleryQuery'
 
 export async function fetchGalleryRows(ids: string[]) {
-  const rows = await window.electron.triggerRPC<ImgInfo[]>(IRPCActionType.GALLERY_GET_ROWS, ids)
+  const rows = await rendererIpc.triggerRPC<ImgInfo[]>(IRPCActionType.GALLERY_GET_ROWS, ids)
   if (!Array.isArray(rows) || rows.length !== ids.length) throw new Error('Gallery records changed')
   return rows
 }

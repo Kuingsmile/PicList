@@ -190,6 +190,7 @@ import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import { formatDiagnostics, formatOperatingSystem, issueUrl, useAppInfo, useCopyState } from '@/composables/useAppInfo'
+import { rendererIpc } from '@/services/rendererIpc'
 import { GITHUB_URL } from '@/utils/static'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -305,7 +306,7 @@ const updateView = computed(() => {
 async function checkForUpdates() {
   updateState.value = 'checking'
   try {
-    const result = await window.electron.triggerRPC<IUpdateCheckResult>(IRPCActionType.CHECK_FOR_UPDATES)
+    const result = await rendererIpc.triggerRPC<IUpdateCheckResult>(IRPCActionType.CHECK_FOR_UPDATES)
     if (!result) throw new Error('Empty update check result')
     latestVersion.value = result.latestVersion
     updateState.value = result.hasUpdate ? 'available' : 'latest'
@@ -315,11 +316,11 @@ async function checkForUpdates() {
 }
 
 function showUpdateDetails() {
-  window.electron.sendRPC(IRPCActionType.SHOW_UPDATE_DETAILS)
+  rendererIpc.sendRPC(IRPCActionType.SHOW_UPDATE_DETAILS)
 }
 
 function closeWindow() {
-  window.electron.sendRPC(IRPCActionType.CLOSE_CURRENT_WINDOW)
+  rendererIpc.sendRPC(IRPCActionType.CLOSE_CURRENT_WINDOW)
 }
 
 useEventListener('keydown', event => {

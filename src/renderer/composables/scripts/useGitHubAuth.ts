@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 interface IGitHubAuth {
@@ -37,7 +38,7 @@ export function useGitHubAuth() {
   async function checkGitHubAuth() {
     const version = ++authVersion
     try {
-      const auth = await window.electron.triggerRPC<IGitHubAuth>(IRPCActionType.SCRIPT_MARKETPLACE_CHECK_GITHUB_AUTH)
+      const auth = await rendererIpc.triggerRPC<IGitHubAuth>(IRPCActionType.SCRIPT_MARKETPLACE_CHECK_GITHUB_AUTH)
       if (auth && version === authVersion && !loggingOut) githubAuth.value = auth
     } catch (error) {
       console.error('Failed to check GitHub auth:', error)
@@ -61,7 +62,7 @@ export function useGitHubAuth() {
         return
       }
       try {
-        const result = await window.electron.triggerRPC<{
+        const result = await rendererIpc.triggerRPC<{
           success: boolean
           username?: string
           error?: string
@@ -94,7 +95,7 @@ export function useGitHubAuth() {
     const version = ++flowVersion
     loginPending = true
     try {
-      const result = await window.electron.triggerRPC<{
+      const result = await rendererIpc.triggerRPC<{
         userCode: string
         verificationUri: string
         expiresIn: number
@@ -124,7 +125,7 @@ export function useGitHubAuth() {
   async function cancelGitHubLogin() {
     if (!loginPending) return
     finishLogin()
-    await window.electron.triggerRPC(IRPCActionType.SCRIPT_MARKETPLACE_GITHUB_CANCEL)
+    await rendererIpc.triggerRPC(IRPCActionType.SCRIPT_MARKETPLACE_GITHUB_CANCEL)
   }
 
   async function logoutGitHub() {
@@ -133,7 +134,7 @@ export function useGitHubAuth() {
     finishLogin()
     authVersion++
     try {
-      if (!(await window.electron.triggerRPC(IRPCActionType.SCRIPT_MARKETPLACE_GITHUB_LOGOUT)))
+      if (!(await rendererIpc.triggerRPC(IRPCActionType.SCRIPT_MARKETPLACE_GITHUB_LOGOUT)))
         throw new Error('Logout failed')
       authVersion++
       githubAuth.value = { isAuthenticated: false, username: null }

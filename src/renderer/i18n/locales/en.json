@@ -65,6 +65,9 @@
     "close": "Close",
     "confirm": "Confirm",
     "copy": "Copy",
+    "discardEditorMessage": "Close the editor and discard your unsaved changes?",
+    "discardEditorTitle": "Discard changes?",
+    "discardEdits": "Discard changes",
     "edit": "Edit",
     "fileTable": {
       "actions": "Actions",
@@ -101,6 +104,7 @@
     "help": "Help",
     "hidePassword": "Hide password",
     "import": "Import",
+    "keepEditing": "Keep editing",
     "reset": "Reset",
     "save": "Save",
     "showPassword": "Show password",

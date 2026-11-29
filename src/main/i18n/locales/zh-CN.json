@@ -1,5 +1,10 @@
 {
   "main": {
+    "editor": {
+      "discard": "放弃更改",
+      "discardMessage": "放弃编辑器中未保存的更改并继续？",
+      "keepEditing": "继续编辑"
+    },
     "menu": {
       "about": "关于",
       "chooseDefaultPicBed": "选择默认图床",

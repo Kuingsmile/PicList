@@ -205,6 +205,7 @@ import { useI18n } from 'vue-i18n'
 import CustomButton from '@/components/common/CustomButton.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import useConfirm from '@/composables/useConfirm'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, saveWithFeedback, showRpcError } from '@/services/rpcService'
 import keyBinding from '@/utils/keyBinding'
 import { SHORT_CUTS_CHANGED } from '#/constants/ipcChannels'
@@ -301,7 +302,7 @@ function conflictText(ids: string[]) {
 async function refresh() {
   const requestId = ++refreshId
   try {
-    const entries = await window.electron.triggerRPC<ShortcutEntry[]>(IRPCActionType.SHORTKEY_GET_LIST)
+    const entries = await rendererIpc.triggerRPC<ShortcutEntry[]>(IRPCActionType.SHORTKEY_GET_LIST)
     if (!disposed && requestId === refreshId) list.value = entries || []
   } catch (error) {
     if (!disposed) showRpcError(error)
@@ -311,8 +312,8 @@ async function refresh() {
 async function retry() {
   busy.value = true
   try {
-    list.value = (await window.electron.triggerRPC<ShortcutEntry[]>(IRPCActionType.SHORTKEY_RETRY)) || []
-    targets.value = (await window.electron.triggerRPC<ShortcutTarget[]>(IRPCActionType.SHORTKEY_GET_TARGETS)) || []
+    list.value = (await rendererIpc.triggerRPC<ShortcutEntry[]>(IRPCActionType.SHORTKEY_RETRY)) || []
+    targets.value = (await rendererIpc.triggerRPC<ShortcutTarget[]>(IRPCActionType.SHORTKEY_GET_TARGETS)) || []
   } catch (error) {
     showRpcError(error)
   } finally {
@@ -343,7 +344,7 @@ async function openEditor(item?: ShortcutEntry) {
   if (!isCustom.value) keyInput.value?.focus()
   else {
     try {
-      targets.value = (await window.electron.triggerRPC<ShortcutTarget[]>(IRPCActionType.SHORTKEY_GET_TARGETS)) || []
+      targets.value = (await rendererIpc.triggerRPC<ShortcutTarget[]>(IRPCActionType.SHORTKEY_GET_TARGETS)) || []
     } catch (error) {
       showRpcError(error)
     }
@@ -408,10 +409,10 @@ async function deleteAction(item: ShortcutEntry) {
 }
 
 function pauseCapture() {
-  window.electron.sendRPC(IRPCActionType.SHORTKEY_TOGGLE_SHORTKEY_MODIFIED_MODE, false)
+  rendererIpc.sendRPC(IRPCActionType.SHORTKEY_TOGGLE_SHORTKEY_MODIFIED_MODE, false)
 }
 function resumeCapture() {
-  window.electron.sendRPC(IRPCActionType.SHORTKEY_TOGGLE_SHORTKEY_MODIFIED_MODE, modalVisible.value)
+  rendererIpc.sendRPC(IRPCActionType.SHORTKEY_TOGGLE_SHORTKEY_MODIFIED_MODE, modalVisible.value)
 }
 watch(modalVisible, () => {
   resumeCapture()

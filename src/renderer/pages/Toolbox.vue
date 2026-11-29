@@ -204,6 +204,7 @@ import SettingSection from '@/components/common/SettingSection.vue'
 import ToolboxCheckItem from '@/components/toolbox/ToolboxCheckItem.vue'
 import { formatDiagnostics, issueUrl, useAppInfo, useCopyState } from '@/composables/useAppInfo'
 import useConfirm from '@/composables/useConfirm'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IToolboxItemCheckStatus, IToolboxItemType } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -327,16 +328,16 @@ function runChecks(type?: string) {
   }
   hasRun.value = true
   if (type) {
-    window.electron.sendRPC(IRPCActionType.TOOLBOX_CHECK, type)
+    rendererIpc.sendRPC(IRPCActionType.TOOLBOX_CHECK, type)
   } else {
-    window.electron.sendRPC(IRPCActionType.TOOLBOX_CHECK)
+    rendererIpc.sendRPC(IRPCActionType.TOOLBOX_CHECK)
   }
 }
 
 async function applyFix(check: CheckDefinition) {
   fixingTypes.add(check.type)
   try {
-    const res = await window.electron.triggerRPC<IToolboxCheckRes>(IRPCActionType.TOOLBOX_CHECK_FIX, check.type)
+    const res = await rendererIpc.triggerRPC<IToolboxCheckRes>(IRPCActionType.TOOLBOX_CHECK_FIX, check.type)
     if (res) applyResult(res)
     const fixed = res?.status === IToolboxItemCheckStatus.SUCCESS
     // Some fixes only report success; check again to show the current details.
@@ -391,7 +392,7 @@ async function fixAll() {
 }
 
 function restartApp() {
-  window.electron.sendRPC(IRPCActionType.RELOAD_APP)
+  rendererIpc.sendRPC(IRPCActionType.RELOAD_APP)
 }
 
 /* Files & logs */
@@ -401,28 +402,28 @@ const fileEntries = computed(() => [
     title: t('pages.toolbox.dataFolder'),
     detail: appInfo.value?.dataDir ?? '',
     icon: FolderOpen,
-    open: () => window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY),
+    open: () => rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY),
   },
   {
     id: 'config',
     title: t('pages.toolbox.configFile'),
     detail: appInfo.value?.configPath ?? 'data.json',
     icon: FileCog,
-    open: () => appInfo.value && window.electron.sendRPC(IRPCActionType.OPEN_FILE, appInfo.value.configPath),
+    open: () => appInfo.value && rendererIpc.sendRPC(IRPCActionType.OPEN_FILE, appInfo.value.configPath),
   },
   {
     id: 'appLog',
     title: t('pages.toolbox.appLog'),
     detail: 'piclist.log',
     icon: FileText,
-    open: () => window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, 'piclist.log'),
+    open: () => rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, 'piclist.log'),
   },
   {
     id: 'guiLog',
     title: t('pages.toolbox.guiLog'),
     detail: 'piclist-gui-local.log',
     icon: FileText,
-    open: () => window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, 'piclist-gui-local.log'),
+    open: () => rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, 'piclist-gui-local.log'),
   },
 ])
 

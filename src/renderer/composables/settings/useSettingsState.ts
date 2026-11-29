@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { osGlobal } from '@/composables/useGlobal'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { getDefaultTrayClickAction, ISartMode } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -36,13 +37,13 @@ export function useSettingsState() {
     }
     for (const key of Object.keys(settings.value) as (keyof ISettingForm)[]) hydrateField(key)
 
-    const portable = await window.electron.triggerRPC<boolean>(IRPCActionType.GET_IS_PORTABLE)
+    const portable = await rendererIpc.triggerRPC<boolean>(IRPCActionType.GET_IS_PORTABLE)
     if (!settingsWatchScope.active) return
     isPortable.value = portable || false
     visiblePicBeds.value = picBedG.value.filter(item => item.visible).map(item => item.type)
     settings.value.theme = stored.theme || 'default.css'
     try {
-      const actualAutoStartStatus = await window.electron.triggerRPC<boolean>(IRPCActionType.PICLIST_AUTO_START_STATUS)
+      const actualAutoStartStatus = await rendererIpc.triggerRPC<boolean>(IRPCActionType.PICLIST_AUTO_START_STATUS)
       if (!settingsWatchScope.active) return
       if (typeof actualAutoStartStatus === 'boolean') {
         settings.value.autoStart = actualAutoStartStatus

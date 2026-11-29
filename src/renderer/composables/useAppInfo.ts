@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, shallowRef } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { GITHUB_URL } from '@/utils/static'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -71,7 +72,7 @@ export function useAppInfo() {
 
   onMounted(async () => {
     try {
-      appInfo.value = await window.electron.triggerRPC<IAppInfo>(IRPCActionType.GET_APP_INFO)
+      appInfo.value = await rendererIpc.triggerRPC<IAppInfo>(IRPCActionType.GET_APP_INFO)
     } catch {
       appInfo.value = undefined
     }

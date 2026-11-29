@@ -262,6 +262,7 @@
     </div>
     <!-- Image Process Dialog -->
     <ImageProcessDialog
+      v-if="imageProcessDialogVisible"
       v-model:visible="imageProcessDialogVisible"
       :config-id="defaultIdG"
       :current-picbed-name="defaultPicBedG"
@@ -284,6 +285,7 @@ import useMessage from '@/composables/useMessage'
 import { useUploadProgress } from '@/composables/useUploadProgress'
 import { PICBEDS_PAGE } from '@/router/config'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import $bus from '@/utils/bus'
 import { configPaths } from '@/utils/configPaths'
 import { getUploadFiles } from '@/utils/uploadFiles'
@@ -378,7 +380,7 @@ function onDrop(event: DragEvent) {
     message.error(t('pages.upload.dragValidPictureOrUrl'))
     return
   }
-  window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: url }])
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: url }])
 }
 
 function handleURLDrag(items: DataTransferItemList, dataTransfer: DataTransfer) {
@@ -388,7 +390,7 @@ function handleURLDrag(items: DataTransferItemList, dataTransfer: DataTransfer) 
     message.error(t('pages.upload.dragValidPictureOrUrl'))
     return
   }
-  window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: imageMatch[1] }])
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: imageMatch[1] }])
 }
 
 function openUploadWindow() {
@@ -402,7 +404,7 @@ function handleFileSelection(event: Event) {
 }
 
 function uploadFiles(files: FileList) {
-  window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, getUploadFiles(files))
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, getUploadFiles(files))
 }
 
 async function loadUploadSettings() {
@@ -427,7 +429,7 @@ async function updateUrlType(shortUrl: boolean) {
 }
 
 function uploadClipboardFiles() {
-  window.electron.sendRPC(IRPCActionType.UPLOAD_CLIPBOARD_FILES_FROM_UPLOAD_PAGE)
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CLIPBOARD_FILES_FROM_UPLOAD_PAGE)
 }
 
 async function uploadURLFiles() {
@@ -465,7 +467,7 @@ function handleInputBoxValue(value: string) {
   showInvalidUrls(invalidUrls)
   if (!validUrls.length) return
 
-  window.electron.sendRPC(
+  rendererIpc.sendRPC(
     IRPCActionType.UPLOAD_CHOOSED_FILES,
     validUrls.map(path => ({ path })),
   )

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -73,7 +74,7 @@ export function useFavoritePicbeds() {
 
     await updatePicBeds()
     const name = getPicbedName(favorite).split('-')[0]
-    window.electron.sendRPC(IRPCActionType.TRAY_SET_TOOL_TIP, `${name} ${targetConfig._configName}`)
+    rendererIpc.sendRPC(IRPCActionType.TRAY_SET_TOOL_TIP, `${name} ${targetConfig._configName}`)
     message.success(t('pages.upload.picbedSwitched', { name: getPicbedName(favorite) }))
   }
 

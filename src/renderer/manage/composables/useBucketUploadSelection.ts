@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 export interface SelectedFile {
@@ -46,7 +47,7 @@ export function useBucketUploadSelection() {
 
   async function openFileSelectDialog() {
     const current = generation
-    const paths = await window.electron.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
+    const paths = await rendererIpc.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
     if (!paths || current !== generation) return
     addFiles(
       paths.map(path => ({

@@ -1,5 +1,5 @@
 <template>
-  <div v-show="active" class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
+  <div class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
     <!-- Upload Behavior Section -->
     <SettingSection :icon="Server" :title="t('pages.settings.upload.controlShow')">
       <SettingCard>
@@ -388,7 +388,7 @@ import {
   Settings2Icon,
 } from '@lucide/vue'
 import { computedAsync } from '@vueuse/core'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomInput from '@/components/common/CustomInput.vue'
@@ -400,11 +400,11 @@ import PlaceholderTable from '@/components/common/PlaceholderTable.vue'
 import SettingCard from '@/components/common/SettingCard.vue'
 import SettingSection from '@/components/common/SettingSection.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
-import ImageProcessDialog from '@/components/ImageProcessDialog.vue'
 import { useSettingsContext } from '@/composables/settings/useSettingsContext'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
-defineProps<{ active: boolean }>()
+const ImageProcessDialog = defineAsyncComponent(() => import('@/components/ImageProcessDialog.vue'))
 const { t } = useI18n()
 const { settings, visiblePicBeds, picBedG, advancedRename } = useSettingsContext()
 
@@ -425,7 +425,7 @@ const renamePreview = computedAsync(
   async () => {
     const format = advancedRename.value.format || '{filename}'
     try {
-      return (await window.electron.triggerRPC<string>(IRPCActionType.PREVIEW_ADVANCED_RENAME, format)) ?? format
+      return (await rendererIpc.triggerRPC<string>(IRPCActionType.PREVIEW_ADVANCED_RENAME, format)) ?? format
     } catch {
       return format
     }
@@ -520,6 +520,6 @@ async function insertPlaceholder(
 }
 
 async function handleChangeSecondPicBed() {
-  window.electron.sendRPC(IRPCActionType.SHOW_SECOND_UPLOADER_MENU)
+  rendererIpc.sendRPC(IRPCActionType.SHOW_SECOND_UPLOADER_MENU)
 }
 </script>

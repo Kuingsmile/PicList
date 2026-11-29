@@ -35,6 +35,7 @@ import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import useMessage from '@/composables/useMessage'
 import { type BucketCacheScope, invalidateBucketPaths } from '@/manage/services/bucketDatabase'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { trimPath } from '#/utils/url'
 
@@ -72,11 +73,7 @@ async function confirmCreateFolder() {
     }
     const cache = cacheScope()
     const folderPath = prefix + folderName
-    const res = await window.electron.triggerRPC<any>(
-      IRPCActionType.MANAGE_CREATE_BUCKET_FOLDER,
-      configMap.alias,
-      param,
-    )
+    const res = await rendererIpc.triggerRPC<any>(IRPCActionType.MANAGE_CREATE_BUCKET_FOLDER, configMap.alias, param)
     if (res) {
       await invalidateBucketPaths(cache, [folderPath])
       message.success(t('pages.manage.bucket.createSuccess'))

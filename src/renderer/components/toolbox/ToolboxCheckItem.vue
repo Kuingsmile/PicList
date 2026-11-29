@@ -74,6 +74,7 @@ import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import SettingCard from '@/components/common/SettingCard.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IToolboxItemCheckStatus } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -141,6 +142,6 @@ const statusView = computed(() => {
 })
 
 function openValue() {
-  window.electron.sendRPC(IRPCActionType.OPEN_FILE, value)
+  rendererIpc.sendRPC(IRPCActionType.OPEN_FILE, value)
 }
 </script>

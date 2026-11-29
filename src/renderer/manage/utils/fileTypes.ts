@@ -47,23 +47,19 @@ export const textFileExt = [
   'license',
 ]
 
+export const audioExt = ['.aac', '.flac', '.m4a', '.mp3', '.ogg', '.wav']
+
 export const videoExt = [
-  '.aac',
   '.amv',
   '.avi',
-  '.flac',
   '.flv',
   '.m2ts',
-  '.m4a',
   '.m4v',
-  '.mp3',
   '.mpeg',
   '.mpg',
   '.mts',
-  '.ogg',
   '.ogv',
   '.vob',
-  '.wav',
   '.webm',
   '.mp4',
   '.3g2',

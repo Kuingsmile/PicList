@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import bus from '@core/bus'
 import { CREATE_APP_MENU } from '@core/bus/constants'
 import picgo from '@core/picgo'
-import { app, nativeTheme } from 'electron'
+import { app, dialog, nativeTheme } from 'electron'
 
 import { TOGGLE_SHORTKEY_MODIFIED_MODE } from '#/constants/ipcChannels'
 import { IWindowList } from '~/constants'
@@ -196,6 +196,17 @@ windowList.set(IWindowList.SETTING_WINDOW, {
     window.on('closed', () => {
       bus.emit(TOGGLE_SHORTKEY_MODIFIED_MODE, false)
       window = null as unknown as Electron.BrowserWindow
+    })
+    window.webContents.on('will-prevent-unload', event => {
+      const choice = dialog.showMessageBoxSync(window, {
+        type: 'warning',
+        message: t('main.editor.discardMessage'),
+        buttons: [t('main.editor.keepEditing'), t('main.editor.discard')],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      // Electron allows the pending close or reload when this event is cancelled.
+      if (choice === 1) event.preventDefault()
     })
     window.on('blur', () => bus.emit(TOGGLE_SHORTKEY_MODIFIED_MODE, false))
     window.webContents.on('render-process-gone', () => bus.emit(TOGGLE_SHORTKEY_MODIFIED_MODE, false))

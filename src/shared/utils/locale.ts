@@ -1,4 +1,4 @@
-type SupportedLocale = 'en' | 'zh-CN' | 'zh-TW'
+export type SupportedLocale = 'en' | 'zh-CN' | 'zh-TW'
 
 export function getInitialLocale(savedLocale: string | null, systemLocale: string): SupportedLocale {
   if (savedLocale === 'en' || savedLocale === 'zh-CN' || savedLocale === 'zh-TW') {

@@ -7,6 +7,7 @@ import useMessage from '@/composables/useMessage'
 import { fileCacheDbInstance } from '@/manage/services/bucketDatabase'
 import type { BucketFile, BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { applyDeletionResult, type DeletionState, retryDeletionTargets } from '@/manage/utils/deletion'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { type DeleteResult, type DeleteTarget, failedDeletion, removeDeletedEntries } from '#/deletion'
 interface BucketDeletionOptions extends BucketLocation, BucketViewLifecycle {
@@ -109,7 +110,7 @@ export function useBucketDeletion({
     try {
       let result: DeleteResult
       try {
-        const response = await window.electron.triggerRPC<DeleteResult>(
+        const response = await rendererIpc.triggerRPC<DeleteResult>(
           IRPCActionType.MANAGE_DELETE_BUCKET_ITEMS,
           accountId,
           param,

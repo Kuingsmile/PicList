@@ -32,7 +32,7 @@ export default defineConfig({
   },
   preload: {
     build: {
-      // Each window runs the preload: avoid loading Vue, YAML and MIME from disk again.
+      // Bundle the preload dependencies once for use by every window.
       externalizeDeps: false,
     },
     plugins: [],

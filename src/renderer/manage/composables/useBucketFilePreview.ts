@@ -6,7 +6,8 @@ import useMessage from '@/composables/useMessage'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, BucketLocation } from '@/manage/types/bucket'
 import type { PreviewKind, PreviewSource } from '@/manage/utils/filePreview'
-import { textFileExt, videoExt } from '@/manage/utils/fileTypes'
+import { audioExt, textFileExt, videoExt } from '@/manage/utils/fileTypes'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getProviderCapabilities } from '#/providerCapabilities'
 
@@ -37,7 +38,7 @@ export function useBucketFilePreview({
   }
 
   function getPreSignedUrl(item: BucketFile) {
-    return window.electron.triggerRPC<string>(
+    return rendererIpc.triggerRPC<string>(
       IRPCActionType.MANAGE_GET_PRE_SIGNED_URL,
       configMap.value.alias,
       handleGetS3Config(item),
@@ -52,6 +53,7 @@ export function useBucketFilePreview({
     else if (extension === '.md') kind = 'markdown'
     else if (textFileExt.includes(extension) || textFileExt.includes(fileName)) kind = 'text'
     else if (videoExt.includes(extension)) kind = 'video'
+    else if (audioExt.includes(extension)) kind = 'audio'
     else return
 
     const provider = currentPicBedName.value
@@ -68,7 +70,7 @@ export function useBucketFilePreview({
     } else if (provider === 'sftp' && !/^https?:\/\//i.test(item.url)) {
       const alias = configMap.value.alias
       const key = item.key
-      source.read = () => window.electron.triggerRPC<Uint8Array>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
+      source.read = () => rendererIpc.triggerRPC<Uint8Array>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
     } else if (
       (manageStore.config.settings.isUsePreSignedUrl && getProviderCapabilities(provider).supportsPresignedUrl) ||
       (provider === 'github' && configMap.value.bucketConfig.private)
@@ -76,7 +78,7 @@ export function useBucketFilePreview({
       const alias = configMap.value.alias
       const params = handleGetS3Config(item)
       source.sign = () =>
-        window.electron.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, alias, {
+        rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, alias, {
           ...params,
           reuseSignedUrl: true,
         })

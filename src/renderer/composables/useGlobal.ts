@@ -1,5 +1,6 @@
 import { readonly, ref } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const osGlobal = ref<string>(window.electron.platform)
@@ -22,7 +23,7 @@ let picBedRequest = 0
 export function usePicBed() {
   const updatePicBeds = async () => {
     const request = ++picBedRequest
-    const result = await window.electron.triggerRPC<PicBedResult>(IRPCActionType.MAIN_GET_PICBED)
+    const result = await rendererIpc.triggerRPC<PicBedResult>(IRPCActionType.MAIN_GET_PICBED)
     if (result && request === picBedRequest && Array.isArray(result.picBeds)) {
       _picBeds.value = result.picBeds
       _defaultPicBed.value = result.defaultPicBed

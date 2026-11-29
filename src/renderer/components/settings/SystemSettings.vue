@@ -1,5 +1,5 @@
 <template>
-  <div v-show="active" class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
+  <div class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
     <SettingSection :title="t('pages.settings.system.languageAndAppearance')" :icon="Globe">
       <SettingCard>
         <SingleSelect
@@ -313,12 +313,12 @@ import { useSettingsContext } from '@/composables/settings/useSettingsContext'
 import { osGlobal } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import { SHORTKEY_PAGE } from '@/router/config'
+import { rendererIpc } from '@/services/rendererIpc'
 import { ITrayClickAction } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 import SettingsFileEditor from './SettingsFileEditor.vue'
 
-defineProps<{ active: boolean }>()
 const { t } = useI18n()
 const {
   settings,
@@ -356,9 +356,7 @@ const languageList = [
 
 async function loadThemes() {
   try {
-    const themes = await window.electron.triggerRPC<{ key: string; label: string }[]>(
-      IRPCActionType.THEME_RESOLVE_THEMES,
-    )
+    const themes = await rendererIpc.triggerRPC<{ key: string; label: string }[]>(IRPCActionType.THEME_RESOLVE_THEMES)
     if (themes && themes.length > 0) {
       const sortedThemes = themes.sort((a, b) => {
         if (a.key === 'default.css') return -1
@@ -378,7 +376,7 @@ async function loadThemes() {
 async function handleDownloadThemes() {
   try {
     downloadingThemes.value = true
-    const result = await window.electron.triggerRPC(IRPCActionType.THEME_FETCH_THEMES)
+    const result = await rendererIpc.triggerRPC(IRPCActionType.THEME_FETCH_THEMES)
     if (!result) {
       throw new Error('No themes were downloaded.')
     }
@@ -394,13 +392,13 @@ async function handleDownloadThemes() {
 
 async function handleImportThemes() {
   try {
-    const result = await window.electron.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG, {
+    const result = await rendererIpc.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG, {
       title: t('pages.settings.system.importThemes'),
       filters: [{ name: 'CSS Files', extensions: ['css'] }],
       properties: ['openFile', 'multiSelections'],
     })
     if (result && result.length > 0) {
-      await window.electron.triggerRPC(IRPCActionType.THEME_IMPORT_THEMES, result)
+      await rendererIpc.triggerRPC(IRPCActionType.THEME_IMPORT_THEMES, result)
       await loadThemes()
       message.success(t('pages.settings.system.importThemesSuccess'))
     }

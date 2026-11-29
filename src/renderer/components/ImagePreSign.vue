@@ -23,6 +23,7 @@ import { computed } from 'vue'
 import { useThumbnail } from '@/composables/useThumbnail'
 import { getFileIconPath } from '@/manage/utils/filePresentation'
 import type { ThumbnailCache } from '@/manage/utils/thumbnailCache'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getRawData } from '#/utils/rawData'
 
@@ -62,7 +63,7 @@ const {
     const params = getRawData(config)
     const ttl = Math.min(5 * 60_000, (Number(params.expires || 3600) - 30) * 1000)
     return cache.get(cacheKey.value, signal, ttl, async () => {
-      const signed = await window.electron.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, account, {
+      const signed = await rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, account, {
         ...params,
         reuseSignedUrl: true,
       })

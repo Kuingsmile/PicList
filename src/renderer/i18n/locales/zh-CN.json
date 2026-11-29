@@ -65,6 +65,9 @@
     "close": "关闭",
     "confirm": "确认",
     "copy": "复制",
+    "discardEditorMessage": "关闭编辑器并放弃未保存的更改？",
+    "discardEditorTitle": "放弃更改？",
+    "discardEdits": "放弃更改",
     "edit": "编辑",
     "fileTable": {
       "actions": "操作",
@@ -101,6 +104,7 @@
     "help": "帮助",
     "hidePassword": "隐藏密码",
     "import": "导入",
+    "keepEditing": "继续编辑",
     "reset": "重置",
     "save": "保存",
     "showPassword": "显示密码",

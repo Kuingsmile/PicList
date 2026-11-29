@@ -1,8 +1,13 @@
 <template>
-  <CustomModal v-model:visible="editorVisible" :title="`${t('common.edit')} · ${currentEditFile}`">
-    <Editor v-model="editorContent" :language="editorLanguage" />
+  <CustomModal
+    :visible="editorVisible"
+    :close-disabled="savingEditor"
+    :title="`${t('common.edit')} · ${currentEditFile}`"
+    @update:visible="closeEditor"
+  >
+    <Editor v-model="editorContent" :language="editorLanguage" @save="saveEditorContent" />
     <template #footer>
-      <CustomButton type="secondary" :text="t('common.cancel')" @click="editorVisible = false" />
+      <CustomButton type="secondary" :text="t('common.cancel')" :disabled="savingEditor" @click="closeEditor" />
       <CustomButton :text="t('common.save')" :loading="savingEditor" @click="saveEditorContent" />
     </template>
   </CustomModal>
@@ -14,19 +19,17 @@ import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
+import { useEditorDraft } from '@/composables/useEditorDraft'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const Editor = defineAsyncComponent(() => import('@/components/Editor.vue'))
 
-const editorVisible = ref(false)
+const { editorVisible, editorContent, savingEditor, openDraft, finishSave, closeEditor } = useEditorDraft()
 
-const savingEditor = ref(false)
-
-const editorContent = ref('')
-
-const editorLanguage = ref('json')
+const editorLanguage = ref<'css' | 'json'>('json')
 
 const currentEditFile = ref('')
 
@@ -48,15 +51,14 @@ const { t } = useI18n()
 const message = useMessage()
 const emit = defineEmits<{ 'theme-saved': [] }>()
 async function editFile(file: string) {
-  const content = (await window.electron.triggerRPC<string>(IRPCActionType.READ_FILE_CONTENT, file)) || ''
-  try {
-    editorContent.value = JSON.stringify(JSON.parse(content), null, 2)
-  } catch {
-    editorContent.value = content
-  }
+  const content = (await rendererIpc.triggerRPC<string>(IRPCActionType.READ_FILE_CONTENT, file)) || ''
   currentEditFile.value = file
   editorLanguage.value = 'json'
-  editorVisible.value = true
+  try {
+    openDraft(JSON.stringify(JSON.parse(content), null, 2))
+  } catch {
+    openDraft(content)
+  }
 }
 
 async function saveEditorContent() {
@@ -66,9 +68,8 @@ async function saveEditorContent() {
   try {
     if (currentEditFile.value === 'data.json' || currentEditFile.value === 'manage.json') {
       if (!(await saveFile(currentEditFile.value, content))) return
-      if (editorContent.value === content) {
-        editorVisible.value = false
-        window.electron.sendRPC(IRPCActionType.RELOAD_WINDOW)
+      if (finishSave(content)) {
+        rendererIpc.sendRPC(IRPCActionType.RELOAD_WINDOW)
       }
     } else if (currentEditFile.value.endsWith('.css')) {
       const themeFileName = buildInThemesList.includes(currentEditFile.value)
@@ -76,9 +77,9 @@ async function saveEditorContent() {
         : currentEditFile.value
       await invokeRPC(IRPCActionType.THEME_WRITE_THEME, themeFileName, content)
       message.success(t('pages.settings.advanced.saveFileSuccess'))
-      if (editorContent.value === content) editorVisible.value = false
+      finishSave(content)
       emit('theme-saved')
-      await window.electron.triggerRPC(IRPCActionType.THEME_APPLY_THEME, themeFileName)
+      await rendererIpc.triggerRPC(IRPCActionType.THEME_APPLY_THEME, themeFileName)
     }
   } catch (error) {
     showRpcError(error)
@@ -106,10 +107,10 @@ async function saveFile(file: string, content: string) {
 }
 async function editTheme(file: string) {
   try {
-    editorContent.value = (await window.electron.triggerRPC<string>(IRPCActionType.THEME_READ_THEME, file)) || ''
+    const content = (await rendererIpc.triggerRPC<string>(IRPCActionType.THEME_READ_THEME, file)) || ''
     currentEditFile.value = file
     editorLanguage.value = 'css'
-    editorVisible.value = true
+    openDraft(content)
   } catch {
     message.error(t('pages.settings.system.getThemeContentFailed'))
   }

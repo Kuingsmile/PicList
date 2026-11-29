@@ -1,5 +1,10 @@
 {
   "main": {
+    "editor": {
+      "discard": "放棄變更",
+      "discardMessage": "放棄編輯器中尚未儲存的變更並繼續？",
+      "keepEditing": "繼續編輯"
+    },
     "menu": {
       "about": "關於",
       "chooseDefaultPicBed": "選擇默認圖床",

@@ -151,15 +151,15 @@
 import { Check, Cloud, Copy, ExternalLink, FileJson, FolderOpen, Import, RotateCcw, Settings } from '@lucide/vue'
 import dayjs from 'dayjs'
 import { v4 as uuid } from 'uuid'
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import CustomButton from '@/components/common/CustomButton.vue'
-import ImageProcessDialog from '@/components/ImageProcessDialog.vue'
 import ConfigForm from '@/components/UnifiedConfigForm.vue'
 import useMessage from '@/composables/useMessage'
 import { getConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { configPaths } from '@/utils/configPaths'
 import { picBedManualUrlList } from '@/utils/static'
@@ -170,6 +170,8 @@ import { getRawData } from '#/utils/rawData'
 import { hasUploaderConfigNameConflict } from '#/utils/uploaderConfig'
 
 defineOptions({ name: 'PicbedsPage' })
+
+const ImageProcessDialog = defineAsyncComponent(() => import('@/components/ImageProcessDialog.vue'))
 
 const { t } = useI18n()
 const message = useMessage()
@@ -249,11 +251,11 @@ async function loadPage() {
   dropdownVisible.value = false
   try {
     const [result, profiles] = await Promise.all([
-      window.electron.triggerRPC<{ config: IPicGoPluginConfig[]; name: string }>(
+      rendererIpc.triggerRPC<{ config: IPicGoPluginConfig[]; name: string }>(
         IRPCActionType.PICBED_GET_PICBED_CONFIG,
         provider,
       ),
-      window.electron.triggerRPC<IUploaderConfigItem>(IRPCActionType.PICBED_GET_CONFIG_LIST, provider),
+      rendererIpc.triggerRPC<IUploaderConfigItem>(IRPCActionType.PICBED_GET_CONFIG_LIST, provider),
     ])
     if (version !== pageVersion) return
     if (!result || !Array.isArray(result.config)) throw new Error('Missing provider configuration')
@@ -322,7 +324,7 @@ async function handleNameClick() {
     const lang = (await getConfig(configPaths.settings.language)) || II18nLanguage.ZH_CN
     const url = picBedManualUrlList[lang === II18nLanguage.EN ? 'en' : 'zh_cn'][$route.params.type as string]
     if (url) {
-      window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
+      rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)
     }
   } catch (error) {
     console.error('Failed to open documentation:', error)
@@ -352,7 +354,7 @@ async function handleCopyApi() {
     if (serverKey) {
       urlSearchParams.append('key', serverKey as string)
     }
-    const origin = await window.electron.triggerRPC<string | null>(IRPCActionType.GET_UPLOAD_SERVER_ORIGIN)
+    const origin = await rendererIpc.triggerRPC<string | null>(IRPCActionType.GET_UPLOAD_SERVER_ORIGIN)
     if (!origin) {
       message.error(t('pages.picBedConfigs.uploadServerNotRunning'))
       return

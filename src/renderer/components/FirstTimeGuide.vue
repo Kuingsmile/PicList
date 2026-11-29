@@ -1,85 +1,82 @@
 <template>
-  <TransitionRoot appear :show="isVisible" as="template">
-    <div class="pointer-events-auto fixed inset-0 z-(--z-guide)">
-      <div class="absolute inset-0 bg-black/15 transition-all duration-300 ease-apple" @click="handleClose" />
+  <div class="pointer-events-auto fixed inset-0 z-(--z-guide)">
+    <div class="absolute inset-0 bg-black/15 transition-all duration-300 ease-apple" @click="emit('close')" />
 
-      <div
-        v-if="spotlightRect"
-        class="pointer-events-none absolute z-1 rounded-xl border-2 border-dashed border-accent shadow-sm transition-all duration-300 ease-apple"
-        :style="spotlightStyle"
-      />
+    <div
+      v-if="spotlightRect"
+      class="pointer-events-none absolute z-1 rounded-xl border-2 border-dashed border-accent shadow-sm transition-all duration-300 ease-apple"
+      :style="spotlightStyle"
+    />
 
-      <!-- Guide Card -->
-      <div
-        class="absolute z-2 max-h-[80vh] w-[420px] max-w-[90vw] overflow-auto rounded-lg border border-border bg-bg-tertiary shadow-2xl transition-all duration-300 ease-apple max-sm:w-[calc(100vw-32px)]"
-        :style="cardStyle"
-      >
-        <div class="flex items-center justify-between border-b border-b-border px-4 py-3">
-          <div class="flex flex-col gap-0.5">
-            <h3 class="m-0 text-[16px] font-semibold text-main">{{ t('guide.title') }}</h3>
-            <span class="text-sm text-tertiary">
-              {{ t('guide.stepIndicator', { current: currentStep + 1, total: steps.length }) }}
-            </span>
-          </div>
-          <button
-            v-tooltip="t('guide.close')"
-            class="flex cursor-pointer items-center justify-center rounded-sm border-none bg-transparent p-[4px] text-secondary transition-all duration-200 ease-apple hover:bg-danger/30 hover:text-danger"
-            :aria-label="t('guide.close')"
-            @click="handleClose"
-          >
-            <XIcon :size="20" />
-          </button>
+    <!-- Guide Card -->
+    <div
+      class="absolute z-2 max-h-[80vh] w-[420px] max-w-[90vw] overflow-auto rounded-lg border border-border bg-bg-tertiary shadow-2xl transition-all duration-300 ease-apple max-sm:w-[calc(100vw-32px)]"
+      :style="cardStyle"
+    >
+      <div class="flex items-center justify-between border-b border-b-border px-4 py-3">
+        <div class="flex flex-col gap-0.5">
+          <h3 class="m-0 text-[16px] font-semibold text-main">{{ t('guide.title') }}</h3>
+          <span class="text-sm text-tertiary">
+            {{ t('guide.stepIndicator', { current: currentStep + 1, total: steps.length }) }}
+          </span>
+        </div>
+        <button
+          v-tooltip="t('guide.close')"
+          class="flex cursor-pointer items-center justify-center rounded-sm border-none bg-transparent p-[4px] text-secondary transition-all duration-200 ease-apple hover:bg-danger/30 hover:text-danger"
+          :aria-label="t('guide.close')"
+          @click="emit('close')"
+        >
+          <XIcon :size="20" />
+        </button>
+      </div>
+
+      <div class="flex items-start gap-4 px-5 py-4">
+        <div class="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg bg-accent text-white">
+          <component :is="currentStepConfig.icon" :size="24" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 class="mb-1 text-base font-semibold text-main">{{ t(currentStepConfig.title) }}</h4>
+          <p class="m-0 text-sm leading-[1.5] text-secondary">{{ t(currentStepConfig.description) }}</p>
+        </div>
+      </div>
+
+      <div class="border-t border-t-border p-3">
+        <div class="mb-2.5 flex justify-center gap-1.5">
+          <div
+            v-for="(_, index) in steps"
+            :key="index"
+            class="h-[6px] w-[6px] rounded-full bg-border transition-all duration-300 ease-apple [.active]:w-5 [.active]:rounded-xs [.active]:bg-accent [.completed]:bg-success"
+            :class="{ active: index === currentStep, completed: index < currentStep }"
+          />
         </div>
 
-        <div class="flex items-start gap-4 px-5 py-4">
-          <div class="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-lg bg-accent text-white">
-            <component :is="currentStepConfig.icon" :size="24" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <h4 class="mb-1 text-base font-semibold text-main">{{ t(currentStepConfig.title) }}</h4>
-            <p class="m-0 text-sm leading-[1.5] text-secondary">{{ t(currentStepConfig.description) }}</p>
-          </div>
-        </div>
-
-        <div class="border-t border-t-border p-3">
-          <div class="mb-2.5 flex justify-center gap-1.5">
-            <div
-              v-for="(_, index) in steps"
-              :key="index"
-              class="h-[6px] w-[6px] rounded-full bg-border transition-all duration-300 ease-apple [.active]:w-5 [.active]:rounded-xs [.active]:bg-accent [.completed]:bg-success"
-              :class="{ active: index === currentStep, completed: index < currentStep }"
-            />
-          </div>
-
-          <div class="flex justify-end gap-1.5">
-            <CustomButton
-              v-if="currentStep > 0"
-              type="secondary"
-              :icon="ChevronLeftIcon"
-              :text="t('guide.previous')"
-              :disabled="isNavigating"
-              class="p-2!"
-              @click="handlePrevious"
-            />
-            <CustomButton class="p-2!" type="secondary" :text="t('guide.skip')" @click="handleSkip" />
-            <CustomButton
-              v-if="currentStep < steps.length - 1"
-              class="p-2!"
-              :icon="ChevronRightIcon"
-              :text="t('guide.next')"
-              :disabled="isNavigating"
-              @click="handleNext"
-            />
-            <CustomButton v-else class="p-2!" :icon="CheckCircleIcon" :text="t('guide.finish')" @click="handleFinish" />
-          </div>
+        <div class="flex justify-end gap-1.5">
+          <CustomButton
+            v-if="currentStep > 0"
+            type="secondary"
+            :icon="ChevronLeftIcon"
+            :text="t('guide.previous')"
+            :disabled="isNavigating"
+            class="p-2!"
+            @click="handlePrevious"
+          />
+          <CustomButton class="p-2!" type="secondary" :text="t('guide.skip')" @click="emit('close')" />
+          <CustomButton
+            v-if="currentStep < steps.length - 1"
+            class="p-2!"
+            :icon="ChevronRightIcon"
+            :text="t('guide.next')"
+            :disabled="isNavigating"
+            @click="handleNext"
+          />
+          <CustomButton v-else class="p-2!" :icon="CheckCircleIcon" :text="t('guide.finish')" @click="emit('close')" />
         </div>
       </div>
     </div>
-  </TransitionRoot>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { TransitionRoot } from '@headlessui/vue'
 import {
   ArrowLeftRightIcon,
   CheckCircleIcon,
@@ -102,15 +99,13 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
-const hasSeenGuide = useStorage('has-seen-first-time-guide', false)
+const emit = defineEmits<{ close: [] }>()
 const settingsTab = useStorage('settings-current-tab', 'system')
-const isVisible = ref(false)
 const isNavigating = ref(false)
 const currentStep = ref(0)
 const spotlightRect = ref<DOMRect | null>(null)
 let isUnmounted = false
 let navigationId = 0
-let showGuideTimer: ReturnType<typeof setTimeout> | undefined
 let spotlightObserver: MutationObserver | undefined
 let spotlightTarget: Element | null = null
 
@@ -196,7 +191,7 @@ const steps: GuideStep[] = [
 const currentStepConfig = computed(() => steps[currentStep.value])
 
 const updateSpotlight = () => {
-  if (isUnmounted || !isVisible.value || isNavigating.value) return
+  if (isUnmounted || isNavigating.value) return
   const target = currentStepConfig.value.target
   if (!target || route.path !== currentStepConfig.value.route) {
     spotlightRect.value = null
@@ -326,37 +321,7 @@ const cardStyle = computed(() => {
   return style
 })
 
-watch(
-  isVisible,
-  visible => {
-    if (visible) {
-      // Route transitions can mount the target after router.push() and nextTick().
-      spotlightObserver?.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class'],
-      })
-    } else {
-      navigationId++
-      isNavigating.value = false
-      spotlightObserver?.disconnect()
-      spotlightRect.value = null
-      spotlightTarget = null
-    }
-  },
-  { flush: 'sync' },
-)
-
-watch(
-  () => route.path,
-  () => {
-    if (isVisible.value) {
-      updateSpotlight()
-    }
-  },
-  { flush: 'post' },
-)
+watch(() => route.path, updateSpotlight, { flush: 'post' })
 
 const goToStep = async (index: number) => {
   const id = ++navigationId
@@ -398,40 +363,16 @@ const handlePrevious = () => {
   }
 }
 
-const handleSkip = () => {
-  isVisible.value = false
-  hasSeenGuide.value = true
-}
-
-const handleClose = () => {
-  isVisible.value = false
-  hasSeenGuide.value = true
-}
-
-const handleFinish = () => {
-  isVisible.value = false
-  hasSeenGuide.value = true
-}
-
-const restartGuide = () => {
-  clearTimeout(showGuideTimer)
-  currentStep.value = 0
-  isVisible.value = true
-  return goToStep(0)
-}
-
-defineExpose({
-  restartGuide,
-})
-
 onMounted(() => {
   spotlightObserver = new MutationObserver(updateSpotlight)
-  if (!hasSeenGuide.value) {
-    showGuideTimer = setTimeout(() => {
-      showGuideTimer = undefined
-      restartGuide()
-    }, 500)
-  }
+  // Route transitions can mount the target after router.push() and nextTick().
+  spotlightObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class'],
+  })
+  void goToStep(0)
 
   window.addEventListener('resize', updateSpotlight)
   window.addEventListener('scroll', updateSpotlight, true)
@@ -443,6 +384,5 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateSpotlight)
   window.removeEventListener('scroll', updateSpotlight, true)
   spotlightObserver?.disconnect()
-  clearTimeout(showGuideTimer)
 })
 </script>

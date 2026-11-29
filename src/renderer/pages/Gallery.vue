@@ -622,6 +622,7 @@ import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import { UPLOAD_PAGE } from '@/router/config'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { type FileColumn, fileDate, fileType, formatCollectionDate } from '@/utils/fileCollection'
 import { getGalleryFileIconSource } from '@/utils/galleryPreview'
@@ -1000,10 +1001,7 @@ async function loadGallerySnapshot() {
       ...galleryQuery.value,
       selected: currentSortField.value === 'check' ? Object.keys(choosedList).filter(id => choosedList[id]) : [],
     }
-    const result = await window.electron.triggerRPC<ReturnType<typeof queryGallery>>(
-      IRPCActionType.GALLERY_QUERY,
-      query,
-    )
+    const result = await rendererIpc.triggerRPC<ReturnType<typeof queryGallery>>(IRPCActionType.GALLERY_QUERY, query)
     if (galleryDisposed || galleryRefreshRequested) return false
     if (!result || !Array.isArray(result.ids)) throw new Error('Missing gallery index')
     const slider = gallerySliderControl.value
@@ -1053,7 +1051,7 @@ async function handleIsAlwaysForceReload(value: boolean) {
     }))
   )
     return
-  window.electron.sendRPC(IRPCActionType.REFRESH_SETTING_WINDOW)
+  rendererIpc.sendRPC(IRPCActionType.REFRESH_SETTING_WINDOW)
 }
 
 async function handleDeleteCloudFile(value: boolean) {

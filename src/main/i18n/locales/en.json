@@ -1,5 +1,10 @@
 {
   "main": {
+    "editor": {
+      "discard": "Discard changes",
+      "discardMessage": "Discard the unsaved editor changes and continue?",
+      "keepEditing": "Keep editing"
+    },
     "menu": {
       "about": "About",
       "chooseDefaultPicBed": "Choose Default PicBed",

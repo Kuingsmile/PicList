@@ -63,6 +63,7 @@ import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import CustomSwitch from '@/components/common/CustomSwitch.vue'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { RpcError } from '#/rpc'
@@ -76,7 +77,7 @@ const saving = ref(false)
 
 onMounted(async () => {
   try {
-    draft.value = await window.electron.triggerRPC<ILocalFileServerConfig>(IRPCActionType.GET_LOCAL_FILE_SERVER)
+    draft.value = await rendererIpc.triggerRPC<ILocalFileServerConfig>(IRPCActionType.GET_LOCAL_FILE_SERVER)
   } catch (error) {
     showRpcError(error)
     visible.value = false
@@ -85,7 +86,7 @@ onMounted(async () => {
 
 async function chooseFolder() {
   if (!draft.value) return
-  const paths = await window.electron.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG, {
+  const paths = await rendererIpc.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG, {
     properties: ['openDirectory'],
     defaultPath: draft.value.root,
   })

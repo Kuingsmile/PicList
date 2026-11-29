@@ -1,5 +1,5 @@
 <template>
-  <div v-show="active" class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
+  <div class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
     <!-- Sync Status Overview -->
     <CustomNavCard :clickable="false" :icon="RotateCcw" :title="t('pages.settings.sync.syncConfiguration')">
       <template #description>
@@ -285,12 +285,12 @@ import { useSettingsContext } from '@/composables/settings/useSettingsContext'
 import useConfirm from '@/composables/useConfirm'
 import useMessage from '@/composables/useMessage'
 import { getConfig, saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 import SettingsFileEditor from './SettingsFileEditor.vue'
 
-defineProps<{ active: boolean }>()
 const { t } = useI18n()
 const { syncDraft, isPortable } = useSettingsContext()
 const { confirm } = useConfirm()
@@ -396,11 +396,11 @@ async function confirmSyncSetting() {
 }
 
 async function openFile(file: string) {
-  window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
+  rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
 }
 
 function openDirectory(directory?: string, inStorePath = true) {
-  window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY, directory, inStorePath)
+  rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY, directory, inStorePath)
 }
 
 async function migrate(source: 'picgo' | 'piclist') {
@@ -420,7 +420,7 @@ async function migrate(source: 'picgo' | 'piclist') {
     const action = fromPicGo
       ? IRPCActionType.CONFIGURE_MIGRATE_FROM_PICGO
       : IRPCActionType.CONFIGURE_MIGRATE_FROM_PICLIST_INSTALLATION
-    const migrated = await window.electron.triggerRPC<boolean>(action)
+    const migrated = await rendererIpc.triggerRPC<boolean>(action)
     if (migrated) message.success(t('pages.settings.sync.mirgrateSuccess'))
     else message.error(t('pages.settings.sync.mirgrateFailed'))
   } catch {
@@ -441,7 +441,7 @@ async function runSyncTask(scope: (typeof syncScopes)[number], direction: 'uploa
   const task = scope[direction]
   runningTask.value = task
   try {
-    const succeeded = (await window.electron.triggerRPC<number>(task)) || 0
+    const succeeded = (await rendererIpc.triggerRPC<number>(task)) || 0
     if (succeeded < scope.files) message.error(t('pages.settings.sync.syncResult.failed'))
     else message.success(t('pages.settings.sync.syncResult.success'))
   } catch {

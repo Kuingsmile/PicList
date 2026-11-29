@@ -3,8 +3,9 @@ import { useI18n } from 'vue-i18n'
 
 import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
-import { setCurrentLanguage } from '@/i18n'
+import { applyLocale } from '@/i18n'
 import { saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, saveWithFeedback } from '@/services/rpcService'
 import { configPaths } from '@/utils/configPaths'
 import { ISartMode } from '#/constants/app'
@@ -18,7 +19,7 @@ type SettingPolicies = {
 }
 
 export function useSettingsPersistence(state: SettingsState) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const message = useMessage()
   const { updatePicBeds } = usePicBed()
   const { settings, visiblePicBeds, uploadProxy, rawPicGoSize, advancedRename, picBedG } = state
@@ -141,24 +142,24 @@ export function useSettingsPersistence(state: SettingsState) {
 
   async function handleEnableCustomBgImgChange(value: boolean) {
     if (!(await saveSetting('enableCustomBgImg', value))) return
-    window.electron.sendRPC(IRPCActionType.RELOAD_WINDOW)
+    rendererIpc.sendRPC(IRPCActionType.RELOAD_WINDOW)
   }
 
   async function handleBlurCustomBgImgBlur() {
     if (!(await saveSetting('customBgImgBlur', settings.value.customBgImgBlur))) return
-    window.electron.sendRPC(IRPCActionType.RELOAD_WINDOW)
+    rendererIpc.sendRPC(IRPCActionType.RELOAD_WINDOW)
   }
 
   async function handleBlurCustomBgImgOpacity() {
     if (!(await saveSetting('customBgImgOpacity', settings.value.customBgImgOpacity))) return
-    window.electron.sendRPC(IRPCActionType.RELOAD_WINDOW)
+    rendererIpc.sendRPC(IRPCActionType.RELOAD_WINDOW)
   }
 
   async function handleThemeChange(theme: string) {
     if (!theme) return
     try {
       if (!(await saveSetting('theme', theme))) return
-      await window.electron.triggerRPC(IRPCActionType.THEME_APPLY_THEME, theme)
+      await rendererIpc.triggerRPC(IRPCActionType.THEME_APPLY_THEME, theme)
     } catch (error) {
       console.error('Failed to apply theme:', error)
       message.error(t('pages.settings.system.applyThemeFailed'))
@@ -189,7 +190,7 @@ export function useSettingsPersistence(state: SettingsState) {
       return
     }
     if (!(await saveSetting('isHideDock', value))) return
-    window.electron.sendRPC(IRPCActionType.HIDE_DOCK, value)
+    rendererIpc.sendRPC(IRPCActionType.HIDE_DOCK, value)
   }
 
   async function handleShowPicBedListChange(value: string[]) {
@@ -211,38 +212,40 @@ export function useSettingsPersistence(state: SettingsState) {
 
   async function handleMiniWindowOntop(value: boolean) {
     if (!(await saveSetting('miniWindowOntop', value))) return
-    window.electron.sendRPC(IRPCActionType.MINI_WINDOW_ON_TOP, value)
+    rendererIpc.sendRPC(IRPCActionType.MINI_WINDOW_ON_TOP, value)
   }
 
   async function handleIsCustomMiniIconChange(value: boolean) {
     if (!(await saveSetting('isCustomMiniIcon', value))) return
-    window.electron.sendRPC(IRPCActionType.UPDATE_MINI_WINDOW_ICON)
+    rendererIpc.sendRPC(IRPCActionType.UPDATE_MINI_WINDOW_ICON)
   }
 
   async function handleCustomBgImg() {
-    const result = await window.electron.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
+    const result = await rendererIpc.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
     if (result && result[0]) {
-      const fileName = await window.electron.triggerRPC<string>(IRPCActionType.COPY_CUSTOM_IMG_TO_THEMES_DIR, result[0])
+      const fileName = await rendererIpc.triggerRPC<string>(IRPCActionType.COPY_CUSTOM_IMG_TO_THEMES_DIR, result[0])
       settings.value.customBgImgPath = 'theme://./image/' + fileName
       if (!(await saveSetting('customBgImgPath', settings.value.customBgImgPath))) return
-      await window.electron.triggerRPC(IRPCActionType.THEME_APPLY_THEME, settings.value.theme)
+      await rendererIpc.triggerRPC(IRPCActionType.THEME_APPLY_THEME, settings.value.theme)
     }
   }
 
   async function handleMiniIconPath() {
-    const result = await window.electron.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
+    const result = await rendererIpc.triggerRPC<string[]>(IRPCActionType.MANAGE_OPEN_FILE_SELECT_DIALOG)
     if (result && result[0]) {
       settings.value.customMiniIcon = result[0]
       if (!(await saveSetting('customMiniIcon', settings.value.customMiniIcon))) return
-      window.electron.sendRPC(IRPCActionType.UPDATE_MINI_WINDOW_ICON)
+      rendererIpc.sendRPC(IRPCActionType.UPDATE_MINI_WINDOW_ICON)
     }
   }
 
   async function handleLanguageChange(value: string) {
-    if (!value) return
+    if (value !== 'en' && value !== 'zh-CN' && value !== 'zh-TW') return
     if (!(await saveSetting('language', value))) return
-    locale.value = value
-    setCurrentLanguage(value)
+    if (settings.value.language !== value) return
+    await applyLocale(value)
+    if (settings.value.language !== value) return
+    rendererIpc.sendRPC(IRPCActionType.SET_CURRENT_LANGUAGE, value)
     localStorage.setItem('currentLanguage', value)
     updatePicBeds()
   }

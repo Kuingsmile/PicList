@@ -131,6 +131,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const {
@@ -162,6 +163,6 @@ function setFallbackLogo(e: Event) {
 }
 
 function openHomepage() {
-  if (item.homepage) window.electron.sendRPC(IRPCActionType.OPEN_URL, item.homepage)
+  if (item.homepage) rendererIpc.sendRPC(IRPCActionType.OPEN_URL, item.homepage)
 }
 </script>

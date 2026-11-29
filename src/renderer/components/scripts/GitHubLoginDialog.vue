@@ -65,6 +65,7 @@ import BaseSvg from '@/assets/svg/BaseSvg.vue'
 import CustomButton from '@/components/common/CustomButton.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
 import { useGitHubAuth } from '@/composables/scripts/useGitHubAuth'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const { t } = useI18n()
@@ -81,6 +82,6 @@ async function copyUserCode() {
 }
 
 function openVerificationPage() {
-  if (deviceFlow.value) window.electron.sendRPC(IRPCActionType.OPEN_URL, deviceFlow.value.verificationUri)
+  if (deviceFlow.value) rendererIpc.sendRPC(IRPCActionType.OPEN_URL, deviceFlow.value.verificationUri)
 }
 </script>

@@ -75,24 +75,12 @@
     :title="fileName || t('pages.manage.bucket.play')"
   >
     <div class="flex h-full w-full items-center justify-center bg-black">
-      <VideoPlayer
+      <video
         v-if="isShowVideoFileDialog"
-        class="[&_.video-js]:h-full [&_.video-js]:max-h-[90vh] [&_.video-js]:w-full"
-        :sources="videoSources"
+        class="h-full w-full object-contain"
+        :src="previewContent"
         :volume="0.6"
-        :options="{
-          autoplay: true,
-          muted: false,
-          responsive: true,
-          fill: true,
-          fluid: false,
-          controlBar: {
-            volumePanel: {
-              inline: false,
-            },
-          },
-        }"
-        crossorigin="anonymous"
+        autoplay
         controls
         playsinline
         loop
@@ -100,11 +88,31 @@
       />
     </div>
   </CustomModal>
+
+  <CustomModal
+    v-model:visible="isShowAudioFileDialog"
+    width="26rem"
+    height="auto"
+    :title="fileName || t('pages.manage.bucket.play')"
+  >
+    <div class="p-4">
+      <audio
+        v-if="isShowAudioFileDialog"
+        class="w-full"
+        :src="previewContent"
+        :volume="0.6"
+        autoplay
+        controls
+        loop
+        @error="handlePreviewError('audio')"
+      />
+    </div>
+  </CustomModal>
 </template>
 
 <script setup lang="ts">
 import { CopyIcon } from '@lucide/vue'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
@@ -121,7 +129,6 @@ const { filePreview, fileName = '' } = defineProps<{
 }>()
 const emit = defineEmits<{ error: []; copy: [text: string] }>()
 const { t } = useI18n()
-const VideoPlayer = defineAsyncComponent(() => import('@/components/VideoPlayer.vue'))
 
 const isShowImagePreview = filePreview.visible('image')
 
@@ -131,7 +138,7 @@ const isShowTextFileDialog = filePreview.visible('text')
 
 const isShowVideoFileDialog = filePreview.visible('video')
 
-const videoSources = filePreview.videoSources
+const isShowAudioFileDialog = filePreview.visible('audio')
 
 const previewContent = computed(() => filePreview.preview.value?.content ?? '')
 
@@ -142,7 +149,7 @@ function copyText() {
   emit('copy', previewContent.value)
 }
 
-function handlePreviewError(kind: 'image' | 'video') {
+function handlePreviewError(kind: 'image' | 'video' | 'audio') {
   // Media errors can arrive while the modal's leave transition is still running.
   if (filePreview.preview.value?.kind === kind) emit('error')
 }

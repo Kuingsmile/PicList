@@ -1,5 +1,5 @@
 <template>
-  <div v-show="active" class="no-scrollbar flex h-full w-full flex-1 flex-col overflow-auto p-4">
+  <div class="no-scrollbar flex h-full w-full flex-1 flex-col overflow-auto p-4">
     <!-- Only the release notes scroll; the page itself scrolls once the window is too short for their min height. -->
     <SettingSection fill-height class="flex-1" :icon="RefreshCw" :title="t('pages.settings.update.applicationUpdates')">
       <div class="@container">
@@ -178,6 +178,7 @@ import MarkdownContent from '@/components/common/MarkdownContent.vue'
 import SettingCard from '@/components/common/SettingCard.vue'
 import SettingSection from '@/components/common/SettingSection.vue'
 import { useSettingsContext } from '@/composables/settings/useSettingsContext'
+import { rendererIpc } from '@/services/rendererIpc'
 import { getLatestVersion, isValidVersion } from '@/services/updateService'
 import { renderMarkdown } from '@/utils/markdown'
 import { GITHUB_URL } from '@/utils/static'
@@ -185,7 +186,6 @@ import { IRPCActionType } from '#/constants/rpcActions'
 
 type CheckState = 'idle' | 'checking' | 'latest' | 'available' | 'error'
 
-defineProps<{ active: boolean }>()
 const { t, locale } = useI18n()
 const { settings, ready } = useSettingsContext()
 
@@ -350,14 +350,14 @@ async function checkUpdate() {
 
 function installUpdate() {
   if (updateHelperOn.value) {
-    window.electron.sendRPC(IRPCActionType.RELOAD_APP)
+    rendererIpc.sendRPC(IRPCActionType.RELOAD_APP)
   } else {
-    window.electron.sendRPC(IRPCActionType.OPEN_URL, RELEASES_PAGE_URL)
+    rendererIpc.sendRPC(IRPCActionType.OPEN_URL, RELEASES_PAGE_URL)
   }
 }
 
 function openReleasesPage() {
-  window.electron.sendRPC(IRPCActionType.OPEN_URL, RELEASES_PAGE_URL)
+  rendererIpc.sendRPC(IRPCActionType.OPEN_URL, RELEASES_PAGE_URL)
 }
 
 let disposed = false

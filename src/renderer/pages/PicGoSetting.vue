@@ -27,7 +27,7 @@
           :key="tab.id"
           :text="tab.label"
           :icon="tab.icon"
-          :active="currentTab === tab.id"
+          :active="selectedTab.id === tab.id"
           :icon-size="18"
           type="tab"
           @click="tabClick(tab.id)"
@@ -40,11 +40,9 @@
         :aria-busy="!ready"
         class="relative flex h-full w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border-secondary p-1 shadow-md"
       >
-        <SystemSettings :active="currentTab === 'system'" />
-        <SyncSettings :active="currentTab === 'sync'" />
-        <UploadSettings :active="currentTab === 'upload'" />
-        <AdvancedSettings :active="currentTab === 'advanced'" />
-        <UpdateSettings :active="currentTab === 'update'" />
+        <KeepAlive>
+          <component :is="selectedTab.component" />
+        </KeepAlive>
       </div>
     </div>
   </div>
@@ -53,18 +51,14 @@
 <script setup lang="ts">
 import { BookOpen, CloudUpload, RefreshCw, RotateCcw, Server, Settings } from '@lucide/vue'
 import { useStorage } from '@vueuse/core'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
-import AdvancedSettings from '@/components/settings/AdvancedSettings.vue'
-import SyncSettings from '@/components/settings/SyncSettings.vue'
-import SystemSettings from '@/components/settings/SystemSettings.vue'
-import UpdateSettings from '@/components/settings/UpdateSettings.vue'
-import UploadSettings from '@/components/settings/UploadSettings.vue'
 import { provideSettings } from '@/composables/settings/useSettingsContext'
 import { useSettingsState } from '@/composables/settings/useSettingsState'
 import { getConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -82,26 +76,31 @@ provideSettings(state)
 const tabDefinitions = [
   {
     id: 'system',
+    component: defineAsyncComponent(() => import('@/components/settings/SystemSettings.vue')),
     labelKey: 'pages.settings.system.title',
     icon: Settings,
   },
   {
     id: 'sync',
+    component: defineAsyncComponent(() => import('@/components/settings/SyncSettings.vue')),
     labelKey: 'pages.settings.sync.title',
     icon: RotateCcw,
   },
   {
     id: 'upload',
+    component: defineAsyncComponent(() => import('@/components/settings/UploadSettings.vue')),
     labelKey: 'pages.settings.upload.title',
     icon: CloudUpload,
   },
   {
     id: 'advanced',
+    component: defineAsyncComponent(() => import('@/components/settings/AdvancedSettings.vue')),
     labelKey: 'pages.settings.advanced.title',
     icon: Server,
   },
   {
     id: 'update',
+    component: defineAsyncComponent(() => import('@/components/settings/UpdateSettings.vue')),
     labelKey: 'pages.settings.update.title',
     icon: RefreshCw,
   },
@@ -110,6 +109,8 @@ const tabDefinitions = [
 type TabId = (typeof tabDefinitions)[number]['id']
 
 const currentTab = useStorage<TabId>('settings-current-tab', tabDefinitions[0].id)
+
+const selectedTab = computed(() => tabDefinitions.find(tab => tab.id === currentTab.value) ?? tabDefinitions[0])
 
 const tabs = computed(() =>
   tabDefinitions.map(({ id, labelKey, icon }) => ({
@@ -128,6 +129,6 @@ async function goConfigPage() {
   const localePath = lang === II18nLanguage.EN ? 'en/' : ''
   const url = `https://piclist.cn/${localePath}configure`
 
-  window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
+  rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)
 }
 </script>

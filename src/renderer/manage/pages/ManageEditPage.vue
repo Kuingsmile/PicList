@@ -274,6 +274,7 @@ import useMessage from '@/composables/useMessage'
 import { getConfig, removeConfig, saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { formatEndpoint } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
@@ -343,7 +344,7 @@ function selectListOf(option: string) {
   }))
 }
 
-const openReference = () => window.electron.sendRPC(IRPCActionType.OPEN_URL, platform.value.refLink)
+const openReference = () => rendererIpc.sendRPC(IRPCActionType.OPEN_URL, platform.value.refLink)
 
 const isEmpty = (value: unknown) =>
   value === undefined || value === null || (typeof value === 'string' && value.trim() === '')

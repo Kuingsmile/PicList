@@ -65,6 +65,9 @@
     "close": "關閉",
     "confirm": "確認",
     "copy": "複製",
+    "discardEditorMessage": "關閉編輯器並放棄尚未儲存的變更？",
+    "discardEditorTitle": "放棄變更？",
+    "discardEdits": "放棄變更",
     "edit": "編輯",
     "fileTable": {
       "actions": "操作",
@@ -101,6 +104,7 @@
     "help": "說明",
     "hidePassword": "隱藏密碼",
     "import": "匯入",
+    "keepEditing": "繼續編輯",
     "reset": "重置",
     "save": "保存",
     "showPassword": "顯示密碼",

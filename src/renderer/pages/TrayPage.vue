@@ -181,15 +181,16 @@ import { computed, onBeforeMount, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { osGlobal, usePicBed } from '@/composables/useGlobal'
+import { applyLocale } from '@/i18n'
 import { getConfig } from '@/services/configService'
 import $$db from '@/services/galleryDatabase'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { createUploadProgressTracker, type UploadProgressState } from '@/utils/uploadProgress'
 import { IPasteStyle, IWindowList } from '#/constants/app'
 import { CLIPBOARD_FILES, UPDATE_FILES, UPLOAD_FILES, UPLOAD_PROGRESS } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getInitialLocale } from '#/utils/locale'
-import { getRawData } from '#/utils/rawData'
 
 defineOptions({ name: 'TrayPage' })
 
@@ -203,7 +204,7 @@ const RECENT_LIMIT = 10
 const logoUrl = `${import.meta.env.BASE_URL}roundLogo.png`
 const FEEDBACK_DURATION = 1600
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { picBedG } = usePicBed()
 
 const files = ref<IResult<ImgInfo>[]>([])
@@ -243,12 +244,12 @@ function itemMeta(item: IResult<ImgInfo>) {
 }
 
 function openSettingWindow() {
-  window.electron.sendRPC(IRPCActionType.OPEN_WINDOW, IWindowList.SETTING_WINDOW)
+  rendererIpc.sendRPC(IRPCActionType.OPEN_WINDOW, IWindowList.SETTING_WINDOW)
 }
 
 async function getData() {
   // The hidden panel keeps its renderer, so refresh the locale when it reopens.
-  locale.value = getInitialLocale(localStorage.getItem('currentLanguage'), navigator.language)
+  await applyLocale(getInitialLocale(localStorage.getItem('currentLanguage'), navigator.language))
   const [result, style] = await Promise.all([
     $$db.get<ImgInfo>({ orderBy: 'desc', limit: RECENT_LIMIT }),
     getConfig<string>(configPaths.settings.pasteStyle),
@@ -275,10 +276,7 @@ function showCopyFeedback(id: string, state: 'copied' | 'failed') {
 
 async function copyTheLink(item: IResult<ImgInfo>) {
   try {
-    const result = await window.electron.triggerRPC<[string, string]>(
-      IRPCActionType.GALLERY_PASTE_TEXT,
-      getRawData(item),
-    )
+    const result = await rendererIpc.triggerRPC<[string, string]>(IRPCActionType.GALLERY_PASTE_TEXT, item)
     if (!result?.[0]?.trim()) throw new Error('Missing link')
     showCopyFeedback(item.id, 'copied')
     if (result[1] && result[1] !== item.shortUrl) {
@@ -293,7 +291,7 @@ async function copyTheLink(item: IResult<ImgInfo>) {
 async function uploadClipboardFiles() {
   if (clipboardState.value === 'uploading') return
   clipboardState.value = 'uploading'
-  const result = await window.electron
+  const result = await rendererIpc
     .triggerRPC<{ url?: string }>(IRPCActionType.TRAY_UPLOAD_CLIPBOARD_FILES)
     .catch(() => undefined)
   if (result?.url) {
@@ -332,7 +330,7 @@ function uploadProgressHandler(event: IUploadProgress) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') window.electron.sendRPC(IRPCActionType.HIDE_CURRENT_WINDOW)
+  if (e.key === 'Escape') rendererIpc.sendRPC(IRPCActionType.HIDE_CURRENT_WINDOW)
 }
 
 // Dropping a file on the page would otherwise navigate the window to it.

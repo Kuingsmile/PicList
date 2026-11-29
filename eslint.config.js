@@ -11,6 +11,8 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import vueParser from 'vue-eslint-parser'
 
+import noRawRendererIpc from './scripts/eslint-rules/no-raw-renderer-ipc.js'
+
 const jsFiles = ['**/*.{js,jsx,mjs,cjs}']
 const tsFiles = ['**/*.{ts,tsx,mts,cts}']
 const vueFiles = ['**/*.vue']
@@ -104,6 +106,17 @@ export default defineConfig(
       'no-control-regex': 'off',
       'no-empty': 'off',
       'no-extra-boolean-cast': 'off',
+    },
+  },
+  {
+    name: 'piclist/renderer-ipc',
+    files: codeFiles,
+    ignores: ['src/renderer/services/rendererIpc.ts'],
+    plugins: {
+      piclist: { rules: { 'no-raw-renderer-ipc': noRawRendererIpc } },
+    },
+    rules: {
+      'piclist/no-raw-renderer-ipc': 'error',
     },
   },
   {

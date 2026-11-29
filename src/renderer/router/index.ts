@@ -33,12 +33,14 @@ export default createRouter({
         {
           path: 'manage-setting-page',
           name: config.MANAGE_SETTING_PAGE_DIRECT,
+          meta: { requiresManageStore: true },
           component: () => import('@/manage/pages/ManageSetting.vue'),
         },
 
         {
           path: 'manage-main-page',
           name: config.MANAGE_MAIN_PAGE,
+          meta: { requiresManageStore: true },
           component: () => import('@/manage/pages/ManageMain.vue'),
           children: [
             {
@@ -61,6 +63,7 @@ export default createRouter({
         {
           path: 'manage-login-page',
           name: config.MANAGE_LOGIN_PAGE,
+          meta: { requiresManageStore: true },
           component: () => import('@/manage/pages/LogInPage.vue'),
         },
         {

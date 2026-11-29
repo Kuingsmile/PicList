@@ -10,15 +10,14 @@ import {
   rpcResultSchema,
   unwrapRpcResult,
 } from '#/rpc'
-import { getRawData } from '#/utils/rawData'
 
 export function sendToMain(channel: string, ...args: any[]) {
-  ipcRenderer.send(channel, ...getRawData(args))
+  ipcRenderer.send(channel, ...args)
 }
 
 export function sendRPC(action: string, ...args: any[]): void {
   if (isRpcAction(action)) throw new Error('Persistent operations require invokeRPC and an acknowledgement.')
-  ipcRenderer.send(RPC_ACTIONS, action, getRawData(args))
+  ipcRenderer.send(RPC_ACTIONS, action, args)
 }
 
 async function invokeTransport(action: string, args: unknown[]): Promise<RpcResult<unknown>> {
@@ -31,7 +30,7 @@ async function invokeTransport(action: string, args: unknown[]): Promise<RpcResu
   }
   let result: unknown
   try {
-    result = await ipcRenderer.invoke(RPC_ACTIONS_INVOKE, action, getRawData(args))
+    result = await ipcRenderer.invoke(RPC_ACTIONS_INVOKE, action, args)
   } catch {
     return rpcFailure('TRANSPORT_ERROR')
   }

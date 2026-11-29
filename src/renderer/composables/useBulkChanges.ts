@@ -1,9 +1,9 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import type { BulkPolicy, BulkSnapshot } from '#/bulkChanges'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { getRawData } from '#/utils/rawData'
 
 export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<void>) {
   const { t } = useI18n()
@@ -23,7 +23,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
 
   async function release(id: string) {
     try {
-      await window.electron.triggerRPC(IRPCActionType.BULK_CHANGES_DISCARD, id, true)
+      await rendererIpc.triggerRPC(IRPCActionType.BULK_CHANGES_DISCARD, id, true)
     } catch {
       // The main process also releases this window's sessions when it is destroyed.
     }
@@ -54,7 +54,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     if (!snapshot.value || disposed || discarding.value) return
     const request = ++statusRequest
     try {
-      const result = await window.electron.triggerRPC<BulkSnapshot>(
+      const result = await rendererIpc.triggerRPC<BulkSnapshot>(
         IRPCActionType.BULK_CHANGES_STATUS,
         snapshot.value.plan.id,
       )
@@ -79,7 +79,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     building.value = true
     error.value = ''
     try {
-      const result = await window.electron.triggerRPC<BulkSnapshot>(action, ...getRawData(args))
+      const result = await rendererIpc.triggerRPC<BulkSnapshot>(action, ...args)
       if (!result) throw new Error('Missing bulk preview')
       if (disposed) {
         await release(result.plan.id)
@@ -106,7 +106,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     error.value = ''
     poll()
     try {
-      const result = await window.electron.triggerRPC<BulkSnapshot>(
+      const result = await rendererIpc.triggerRPC<BulkSnapshot>(
         IRPCActionType.BULK_CHANGES_COMMIT,
         snapshot.value.plan.id,
         policy.value,
@@ -128,8 +128,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     discarding.value = true
     statusRequest++
     try {
-      if (!(await window.electron.triggerRPC<boolean>(IRPCActionType.BULK_CHANGES_DISCARD, snapshot.value.plan.id)))
-        return
+      if (!(await rendererIpc.triggerRPC<boolean>(IRPCActionType.BULK_CHANGES_DISCARD, snapshot.value.plan.id))) return
       snapshot.value = undefined
       visible.value = false
       error.value = ''

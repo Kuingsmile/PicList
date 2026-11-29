@@ -316,6 +316,7 @@ import CustomNavCard from '@/components/common/CustomNavCard.vue'
 import SettingSection from '@/components/common/SettingSection.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
 import GallerySyncChangeCard from '@/components/GallerySyncChangeCard.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import type {
   GallerySyncChange,
@@ -422,7 +423,7 @@ function formatDate(value: number) {
 }
 
 async function request<T>(request: GallerySyncRequest): Promise<T> {
-  const response = await window.electron.triggerRPC<T | { error: string; snapshotId?: string }>(
+  const response = await rendererIpc.triggerRPC<T | { error: string; snapshotId?: string }>(
     IRPCActionType.CONFIGURE_SYNC_GALLERY_DB,
     request,
   )
@@ -447,7 +448,7 @@ async function preview() {
   resetFilters()
   try {
     if (previousPlan)
-      await window.electron.triggerRPC(IRPCActionType.CONFIGURE_SYNC_GALLERY_DB, {
+      await rendererIpc.triggerRPC(IRPCActionType.CONFIGURE_SYNC_GALLERY_DB, {
         action: 'cancel',
         planId: previousPlan.id,
       })
@@ -510,7 +511,7 @@ async function close() {
   if (busy.value) return
   visible.value = false
   if (plan.value && ready.value)
-    await window.electron.triggerRPC(IRPCActionType.CONFIGURE_SYNC_GALLERY_DB, {
+    await rendererIpc.triggerRPC(IRPCActionType.CONFIGURE_SYNC_GALLERY_DB, {
       action: 'cancel',
       planId: plan.value.id,
     })

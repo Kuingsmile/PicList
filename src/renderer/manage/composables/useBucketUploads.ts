@@ -8,6 +8,7 @@ import { saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { renameFile } from '@/manage/utils/fileName'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { isUrl as isValidUrl } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
@@ -85,7 +86,7 @@ export function useBucketUploads({
     }
     const paths = fileArray.map(file => file.key)
     // Let the staging panel clear as soon as the batch is submitted. Even a failed batch can have successful files.
-    void window.electron
+    void rendererIpc
       .triggerRPC<boolean>(IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE, destination.alias, { fileArray })
       .catch(() => {
         if (!isDisposed()) message.error(t('pages.upload.uploadFailed'))
@@ -122,7 +123,7 @@ export function useBucketUploads({
     try {
       let res: IUrlImportResult
       try {
-        const response = await window.electron.triggerRPC<IUrlImportResult>(
+        const response = await rendererIpc.triggerRPC<IUrlImportResult>(
           IRPCActionType.MANAGE_DOWNLOAD_FILE_FROM_URL,
           urlList,
         )

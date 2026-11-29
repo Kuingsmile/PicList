@@ -7,6 +7,7 @@ import useMessage from '@/composables/useMessage'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { appendListingItems, ListingSession } from '@/manage/utils/listingSession'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import type { ListingRequest } from '#/listing'
 interface BucketDownloadOptions extends BucketLocation, BucketViewLifecycle {
@@ -29,7 +30,7 @@ export function useBucketDownloads({
   const { t } = useI18n()
   const message = useMessage()
   const confirm = useConfirm()
-  const downloadListings = new ListingSession(window.electron)
+  const downloadListings = new ListingSession(rendererIpc)
 
   const isShowDownloadPanel = ref(false)
 
@@ -60,7 +61,7 @@ export function useBucketDownloads({
         downloadListings.cancel()
         return
       }
-      const defaultDownloadPath = await window.electron.triggerRPC<string>(
+      const defaultDownloadPath = await rendererIpc.triggerRPC<string>(
         IRPCActionType.MANAGE_GET_DEFAULT_DOWNLOAD_FOLDER,
       )
       if (!downloadListings.isCurrent(request)) return
@@ -97,10 +98,10 @@ export function useBucketDownloads({
           githubUrl: item.url,
           githubPrivate: paramGet.bucketConfig.private,
         }))
-        window.electron.sendRPC(IRPCActionType.MANAGE_DOWNLOAD_BUCKET_FILE, request.accountId, param)
+        rendererIpc.sendRPC(IRPCActionType.MANAGE_DOWNLOAD_BUCKET_FILE, request.accountId, param)
         isShowDownloadPanel.value = true
       })
-      window.electron.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_RECURSIVELY, request.accountId, paramGet)
+      rendererIpc.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_RECURSIVELY, request.accountId, paramGet)
     } catch {
       if (!downloadListings.isCurrent(request)) return
       downloadListings.cancel()
@@ -115,9 +116,7 @@ export function useBucketDownloads({
 
   async function downloadFiles(files: any[]) {
     const generation = getGeneration()
-    const defaultDownloadPath = await window.electron.triggerRPC<string>(
-      IRPCActionType.MANAGE_GET_DEFAULT_DOWNLOAD_FOLDER,
-    )
+    const defaultDownloadPath = await rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_DEFAULT_DOWNLOAD_FOLDER)
     if (isDisposed() || generation !== getGeneration()) return false
     const param = {
       downloadPath: manageStore.config.settings.downloadDir || defaultDownloadPath,
@@ -147,7 +146,7 @@ export function useBucketDownloads({
         })
       }
     })
-    window.electron.sendRPC(IRPCActionType.MANAGE_DOWNLOAD_BUCKET_FILE, configMap.value.alias, param)
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_DOWNLOAD_BUCKET_FILE, configMap.value.alias, param)
     isShowDownloadPanel.value = true
     return true
   }

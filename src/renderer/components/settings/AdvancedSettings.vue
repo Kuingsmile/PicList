@@ -1,5 +1,5 @@
 <template>
-  <div v-show="active" class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
+  <div class="no-scrollbar flex h-full w-full flex-1 flex-col gap-6 overflow-auto p-4">
     <SettingSection :icon="FileText" :title="t('pages.settings.advanced.logging')">
       <SettingCard>
         <MultiSelect
@@ -196,10 +196,10 @@ import SettingSection from '@/components/common/SettingSection.vue'
 import LocalFileServerDialog from '@/components/settings/LocalFileServerDialog.vue'
 import { useSettingsContext } from '@/composables/settings/useSettingsContext'
 import { saveConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
 import { IRPCActionType } from '#/constants/rpcActions'
 
-defineProps<{ active: boolean }>()
 const { t } = useI18n()
 const { settings, uploadProxy, server } = useSettingsContext()
 
@@ -244,7 +244,7 @@ const logLevel = computed(() => [
 ])
 
 async function openFile(file: string) {
-  window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
+  rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
 }
 
 async function confirmServerSetting() {
@@ -269,7 +269,7 @@ async function confirmServerSetting() {
       serverUploadInterval: Number(serverUploadInterval),
     })
     serverVisible.value = false
-    window.electron.sendRPC(IRPCActionType.ADVANCED_UPDATE_SERVER)
+    rendererIpc.sendRPC(IRPCActionType.ADVANCED_UPDATE_SERVER)
   } finally {
     savingServer.value = false
   }

@@ -8,6 +8,7 @@ import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, ISortTypeList } from '@/manage/types/bucket'
 import type { BucketLocation } from '@/manage/types/bucket'
 import { appendListingItems, ListingSession } from '@/manage/utils/listingSession'
+import { rendererIpc } from '@/services/rendererIpc'
 import { compareFileValues, type FileColumn, fileDate } from '@/utils/fileCollection'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { type DeleteResult, removeDeletedEntries } from '#/deletion'
@@ -40,7 +41,7 @@ export function useBucketListing({
   const { t } = useI18n()
   const message = useMessage()
   const confirm = useConfirm()
-  const fileListings = new ListingSession(window.electron)
+  const fileListings = new ListingSession(rendererIpc)
 
   const isLoadingData = ref(false)
 
@@ -320,7 +321,7 @@ export function useBucketListing({
         }
         return nextTick()
       })
-      window.electron.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_BACKSTAGE, request.accountId, {
+      rendererIpc.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_BACKSTAGE, request.accountId, {
         ...listingParams(request, 1),
         paging: false,
         marker: '',
@@ -425,7 +426,7 @@ export function useBucketListing({
         }
         return nextTick()
       })
-      window.electron.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_BACKSTAGE, request.accountId, param)
+      rendererIpc.sendRPC(IRPCActionType.MANAGE_GET_BUCKET_LIST_BACKSTAGE, request.accountId, param)
       return true
     } catch {
       if (!fileListings.isCurrent(request)) return false
@@ -443,7 +444,7 @@ export function useBucketListing({
     isLoadingData.value = true
     let result: ListingResult
     try {
-      const response = await window.electron.triggerRPC<ListingResult>(
+      const response = await rendererIpc.triggerRPC<ListingResult>(
         IRPCActionType.MANAGE_GET_BUCKET_FILE_LIST,
         request.accountId,
         listingParams(request, page),
@@ -459,7 +460,7 @@ export function useBucketListing({
   }
 
   function listingParams(request: ListingRequest, page = currentPageNumber.value) {
-    // Nested Vue state must be unwrapped before Electron copies it across the context bridge.
+    // Folder downloads retain these settings while the user confirms the request.
     return getRawData({
       ...request,
       bucketConfig: { ...configMap.value.bucketConfig },

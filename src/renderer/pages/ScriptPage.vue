@@ -216,16 +216,22 @@
 
     <!-- Editor -->
     <CustomModal
-      v-model:visible="editorVisible"
+      :visible="editorVisible"
+      :close-disabled="savingEditor"
       :title="editorTitle"
       :description="editorDescription"
       :scrollable="false"
+      @update:visible="closeEditor"
     >
       <div class="h-full p-3">
-        <Editor v-model="editorContent" language="javascript" />
+        <Editor
+          v-model="editorContent"
+          :language="editingPath[0] === '.env' ? 'plaintext' : 'javascript'"
+          @save="saveEditorContent"
+        />
       </div>
       <template #footer>
-        <CustomButton type="secondary" :text="t('common.cancel')" @click="editorVisible = false" />
+        <CustomButton type="secondary" :text="t('common.cancel')" :disabled="savingEditor" @click="closeEditor" />
         <CustomButton :icon="SaveIcon" :text="t('common.save')" :loading="savingEditor" @click="saveEditorContent" />
       </template>
     </CustomModal>
@@ -316,8 +322,10 @@ import {
   useScriptCategories,
 } from '@/composables/scripts/useScriptCategories'
 import useConfirm from '@/composables/useConfirm'
+import { useEditorDraft } from '@/composables/useEditorDraft'
 import useMessage from '@/composables/useMessage'
 import { getConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, showRpcError } from '@/services/rpcService'
 import { configPaths } from '@/utils/configPaths'
 import { normalizeScriptFileName } from '@/utils/scriptFileName'
@@ -352,9 +360,7 @@ const choosedCat = ref<string[]>([])
 const showAllStages = useStorage('script-page-show-all-stages', false)
 const runningPath = ref('')
 
-const editorVisible = ref(false)
-const savingEditor = ref(false)
-const editorContent = ref('')
+const { editorVisible, editorContent, savingEditor, openDraft, finishSave, closeEditor } = useEditorDraft()
 const editingPath = ref<string[]>([])
 const editingIsNew = ref(false)
 
@@ -422,7 +428,7 @@ function clearFilters() {
 
 async function getScriptsMap() {
   try {
-    const map = (await window.electron.triggerRPC<Record<string, any>>(IRPCActionType.LIST_SCRIPTS_FILES, [])) || {}
+    const map = (await rendererIpc.triggerRPC<Record<string, any>>(IRPCActionType.LIST_SCRIPTS_FILES, [])) || {}
     scriptsList.value = await loadScriptStats(map)
   } catch (error) {
     showRpcError(error)
@@ -441,8 +447,7 @@ async function loadScriptStats(map: Record<string, any>) {
       if (value === null) paths.push([...parts, fileName])
     }
   }
-  const fileStats =
-    (await window.electron.triggerRPC<IObj[]>(IRPCActionType.GET_FILES_STAT, getRawData(paths), 'scripts')) || []
+  const fileStats = (await rendererIpc.triggerRPC<IObj[]>(IRPCActionType.GET_FILES_STAT, paths, 'scripts')) || []
   const disabledList = ((await getConfig(configPaths.scripts.disabledList)) as string[] | undefined) || []
   fileStats.forEach(file => {
     file.enabled = !disabledList.includes(file.filePath.join('/'))
@@ -459,11 +464,11 @@ async function openEditor(filePath: string[], mode: 'edit' | 'new' = 'edit') {
   editingPath.value = filePath
   editingIsNew.value = mode === 'new'
   try {
-    editorContent.value =
+    const content =
       mode === 'edit'
-        ? (await window.electron.triggerRPC<string>(IRPCActionType.READ_SCRIPTS_FILE, getRawData(filePath))) || ''
+        ? (await rendererIpc.triggerRPC<string>(IRPCActionType.READ_SCRIPTS_FILE, filePath)) || ''
         : await getTemplate()
-    editorVisible.value = true
+    openDraft(content)
   } catch (error) {
     showRpcError(error)
   }
@@ -477,7 +482,7 @@ async function saveEditorContent() {
     await invokeRPC(IRPCActionType.WRITE_SCRIPT_FILE, getRawData(editingPath.value), content)
     message.success(t('pages.settings.advanced.saveFileSuccess'))
     editingIsNew.value = false
-    if (editorContent.value === content) editorVisible.value = false
+    finishSave(content)
     await getScriptsMap()
   } catch (error) {
     showRpcError(error)
@@ -507,7 +512,7 @@ async function deleteScript(scriptPath: string[]) {
 }
 
 function openScriptFolder() {
-  window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY, 'scripts', true)
+  rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_DIRECTORY, 'scripts', true)
 }
 
 function openNewScriptDialog(category?: string) {
@@ -535,7 +540,7 @@ async function runScript(scriptPath: string[]) {
   if (runningPath.value) return
   runningPath.value = scriptPath.join('/')
   try {
-    await window.electron.triggerRPC(IRPCActionType.RUN_SCRIPT_FILE, getRawData(scriptPath))
+    await rendererIpc.triggerRPC(IRPCActionType.RUN_SCRIPT_FILE, scriptPath)
     message.success(t('pages.scripts.runScriptSuccess'))
   } catch (error) {
     showRpcError(error)

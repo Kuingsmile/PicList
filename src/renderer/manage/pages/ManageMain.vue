@@ -381,6 +381,7 @@ import ManageSetting from '@/manage/pages/ManageSetting.vue'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { ListingSession } from '@/manage/utils/listingSession'
+import { rendererIpc } from '@/services/rendererIpc'
 import { picBedManualUrlList } from '@/utils/static'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -399,7 +400,7 @@ const router = useRouter()
 const message = useMessage()
 const currentPageInMain = ref<'bucket' | 'setting' | 'empty'>('empty')
 const configMap = ref<any>(null)
-const bucketListings = new ListingSession(window.electron)
+const bucketListings = new ListingSession(rendererIpc)
 let unmounted = false
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 let stopResizing: (() => void) | undefined
@@ -557,7 +558,7 @@ function openPicBedUrl() {
           localManualUrl: picBedManualUrlList[locale.value === II18nLanguage.EN ? 'en' : 'zh_cn'].local,
         })
       : consoleUrl
-  if (url) window.electron.sendRPC(IRPCActionType.OPEN_URL, url)
+  if (url) rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)
 }
 
 function scheduleBucketRefresh() {
@@ -589,7 +590,7 @@ async function getBucketList() {
   isLoadingBucketList.value = true
 
   try {
-    const result = await window.electron.triggerRPC<ListingResult>(
+    const result = await rendererIpc.triggerRPC<ListingResult>(
       IRPCActionType.MANAGE_GET_BUCKET_LIST,
       request.accountId,
       request,

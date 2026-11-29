@@ -1,5 +1,6 @@
 import { computed, reactive, type Ref } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 import { useTransferTaskList } from './useTransferTaskList'
@@ -17,14 +18,14 @@ export function useTransferTasks(options: TransferTaskOptions) {
   const { tableActive, uploadTaskList, downloadTaskList } = options
 
   async function cancelUploadTask(id: string) {
-    if (await window.electron.triggerRPC<boolean>(IRPCActionType.MANAGE_CANCEL_UPLOAD_TASK, id)) {
+    if (await rendererIpc.triggerRPC<boolean>(IRPCActionType.MANAGE_CANCEL_UPLOAD_TASK, id)) {
       const task = uploadTaskList.value.find(item => item.id === id)
       if (task) task.cancelRequested = true
     }
   }
 
   async function cancelDownloadTask(id: string) {
-    if (await window.electron.triggerRPC<boolean>(IRPCActionType.MANAGE_CANCEL_DOWNLOAD_TASK, id)) {
+    if (await rendererIpc.triggerRPC<boolean>(IRPCActionType.MANAGE_CANCEL_DOWNLOAD_TASK, id)) {
       const task = downloadTaskList.value.find(item => item.id === id)
       if (task) task.cancelRequested = true
     }
@@ -35,7 +36,7 @@ export function useTransferTasks(options: TransferTaskOptions) {
     if (retryingDownloads.has(id)) return
     retryingDownloads.add(id)
     try {
-      if (!(await window.electron.triggerRPC<boolean>(IRPCActionType.MANAGE_RETRY_DOWNLOAD_TASK, id)))
+      if (!(await rendererIpc.triggerRPC<boolean>(IRPCActionType.MANAGE_RETRY_DOWNLOAD_TASK, id)))
         options.onDownloadRetryFailed()
     } catch {
       options.onDownloadRetryFailed()
@@ -46,7 +47,7 @@ export function useTransferTasks(options: TransferTaskOptions) {
 
   function revealDownload(task: IDownloadTask) {
     if (task.status === 'downloaded' && task.targetFilePath)
-      window.electron.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, task.targetFilePath)
+      rendererIpc.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, task.targetFilePath)
   }
 
   const uploadTasks = useTransferTaskList('upload', uploadTaskList, () => tableActive.value)
@@ -66,12 +67,12 @@ export function useTransferTasks(options: TransferTaskOptions) {
   }
 
   function handleDeleteUploadedTask() {
-    window.electron.sendRPC(IRPCActionType.MANAGE_DELETE_UPLOADED_TASK)
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_UPLOADED_TASK)
     options.onSuccess('delete')
   }
 
   function handleDeleteAllUploadedTask() {
-    window.electron.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_UPLOADED_TASK)
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_UPLOADED_TASK)
     options.onSuccess('delete')
   }
 
@@ -81,17 +82,17 @@ export function useTransferTasks(options: TransferTaskOptions) {
   }
 
   function handleDeleteDownloadedTask() {
-    window.electron.sendRPC(IRPCActionType.MANAGE_DELETE_DOWNLOADED_TASK)
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_DOWNLOADED_TASK)
     options.onSuccess('delete')
   }
 
   function handleDeleteAllDownloadedTask() {
-    window.electron.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_DOWNLOADED_TASK)
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_DOWNLOADED_TASK)
     options.onSuccess('delete')
   }
 
   function handleOpenDownloadedFolder() {
-    window.electron.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, options.downloadDir())
+    rendererIpc.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, options.downloadDir())
   }
 
   return {

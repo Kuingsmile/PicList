@@ -393,6 +393,7 @@ import { fileCacheDbInstance } from '@/manage/services/bucketDatabase'
 import { getConfig, saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { formatFileSize } from '@/manage/utils/filePresentation'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { enforceBoolean } from '#/utils/values'
 
@@ -556,11 +557,11 @@ async function initData() {
 }
 
 function openFile(file: string) {
-  window.electron.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
+  rendererIpc.sendRPC(IRPCActionType.PICLIST_OPEN_FILE, file)
 }
 
 async function handleDownloadDirClick() {
-  const result = await window.electron.triggerRPC<any>(IRPCActionType.MANAGE_SELECT_DOWNLOAD_FOLDER)
+  const result = await rendererIpc.triggerRPC<any>(IRPCActionType.MANAGE_SELECT_DOWNLOAD_FOLDER)
   if (result) {
     form.value.downloadDir = result
   }

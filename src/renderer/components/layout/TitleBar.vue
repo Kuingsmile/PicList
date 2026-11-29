@@ -57,6 +57,7 @@ import { computed, onBeforeMount, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { osGlobal } from '@/composables/useGlobal'
+import { rendererIpc } from '@/services/rendererIpc'
 import { TITLE_BAR_UPDATE_PROGRESS } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
 
@@ -91,14 +92,14 @@ const defaultLogo = computed(() => `${import.meta.env.BASE_URL}roundLogo.png`)
 
 function setAlwaysOnTop() {
   isAlwaysOnTop.value = !isAlwaysOnTop.value
-  window.electron.sendRPC(IRPCActionType.MAIN_WINDOW_ON_TOP)
+  rendererIpc.sendRPC(IRPCActionType.MAIN_WINDOW_ON_TOP)
 }
 
 function handleNonMacOSButtonClick(
   action:
     typeof IRPCActionType.MINIMIZE_WINDOW | typeof IRPCActionType.OPEN_MINI_WINDOW | typeof IRPCActionType.CLOSE_WINDOW,
 ) {
-  window.electron.sendRPC(action)
+  rendererIpc.sendRPC(action)
 }
 
 function uploadProcessHandler(data: { progress: number }) {

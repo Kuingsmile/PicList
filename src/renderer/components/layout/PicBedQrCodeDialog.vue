@@ -117,7 +117,7 @@
 import { CopyIcon, LoaderCircle, QrCode, ShieldAlert, TriangleAlert } from '@lucide/vue'
 import { pick } from 'lodash-es'
 import QrcodeVue from 'qrcode.vue'
-import { computed, onBeforeMount, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
@@ -126,7 +126,6 @@ import { usePicBed } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
 import { getConfig } from '@/services/configService'
 import { showRpcError } from '@/services/rpcService'
-import { SHOW_MAIN_PAGE_QRCODE } from '#/constants/ipcChannels'
 
 // Byte-mode capacity of the largest QR code (version 40) at error correction level L.
 const QR_MAX_BYTES = 2953
@@ -135,10 +134,10 @@ const { t } = useI18n()
 const message = useMessage()
 const { picBedG, defaultPicBedG } = usePicBed()
 
-const visible = ref(false)
+const visible = defineModel<boolean>('visible', { required: true })
 const loading = ref(false)
 const picBedConfig = ref<IStringKeyMap>({})
-const selected = ref<string[]>([])
+const selected = defineModel<string[]>('selected', { required: true })
 const listTitleId = `qr-picbeds-${useId()}`
 
 const configuredPicBeds = computed(() =>
@@ -154,41 +153,33 @@ const qrState = computed(() => {
   return new TextEncoder().encode(configString.value).length > QR_MAX_BYTES ? 'tooLarge' : 'ready'
 })
 
-watch(visible, async (isVisible, _previous, onCleanup) => {
-  if (!isVisible) return
-  let cancelled = false
-  onCleanup(() => {
-    cancelled = true
-  })
-  loading.value = true
-  try {
-    const config = (await getConfig<IStringKeyMap>('picBed')) || {}
-    if (cancelled) return
-    picBedConfig.value = config
-    const available = new Set(configuredPicBeds.value.map(item => item.type))
-    selected.value = selected.value.filter(type => available.has(type))
-    if (!selected.value.length && available.has(defaultPicBedG.value)) selected.value = [defaultPicBedG.value]
-  } catch (error) {
-    if (!cancelled) showRpcError(error)
-  } finally {
-    if (!cancelled) loading.value = false
-  }
-})
+watch(
+  visible,
+  async (isVisible, _previous, onCleanup) => {
+    if (!isVisible) return
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+    loading.value = true
+    try {
+      const config = (await getConfig<IStringKeyMap>('picBed')) || {}
+      if (cancelled) return
+      picBedConfig.value = config
+      const available = new Set(configuredPicBeds.value.map(item => item.type))
+      selected.value = selected.value.filter(type => available.has(type))
+      if (!selected.value.length && available.has(defaultPicBedG.value)) selected.value = [defaultPicBedG.value]
+    } catch (error) {
+      if (!cancelled) showRpcError(error)
+    } finally {
+      if (!cancelled) loading.value = false
+    }
+  },
+  { immediate: true },
+)
 
 async function copyConfig() {
   await window.electron.clipboard.writeText(JSON.stringify(selectedConfig.value, null, 2))
   message.success(t('navigation.copySuccess'))
 }
-
-let removeIpcListener: () => void = () => {}
-
-onBeforeMount(() => {
-  removeIpcListener = window.electron.ipcRendererOn(SHOW_MAIN_PAGE_QRCODE, () => {
-    visible.value = true
-  })
-})
-
-onBeforeUnmount(() => {
-  removeIpcListener()
-})
 </script>

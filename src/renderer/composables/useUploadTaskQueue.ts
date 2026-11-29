@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import useConfirm from '@/composables/useConfirm'
 import useMessage from '@/composables/useMessage'
+import { rendererIpc } from '@/services/rendererIpc'
 import { getUploadFiles } from '@/utils/uploadFiles'
 import { UPLOAD_TASK_QUEUE_UPDATE } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -130,7 +131,7 @@ export function useUploadTaskQueue() {
     const request = ++statusRequest
     const updates = statusUpdates
     try {
-      const status = await window.electron.triggerRPC<UploadTaskQueueStatus>(IRPCActionType.UPLOAD_TASK_GET_STATUS)
+      const status = await rendererIpc.triggerRPC<UploadTaskQueueStatus>(IRPCActionType.UPLOAD_TASK_GET_STATUS)
       if (!status) throw new Error('Queue unavailable')
       applyTaskStatus(status)
     } catch {
@@ -144,7 +145,7 @@ export function useUploadTaskQueue() {
     if (actionsDisabled.value) return
     pendingAction.value = action
     try {
-      const result = await window.electron.triggerRPC<T>(action, ...args)
+      const result = await rendererIpc.triggerRPC<T>(action, ...args)
       if (result === undefined) throw new Error('Missing queue acknowledgement')
       await refreshTaskStatus()
       if (result === false) message.info(t('pages.upload.taskQueue.taskChanged'))
@@ -203,10 +204,9 @@ export function useUploadTaskQueue() {
     savingSettings.value = true
     settingsWrites = settingsWrites.then(async () => {
       try {
-        const saved = await window.electron.triggerRPC<UploadTaskQueueConfig>(
-          IRPCActionType.UPLOAD_TASK_UPDATE_SETTINGS,
-          { [key]: submitted },
-        )
+        const saved = await rendererIpc.triggerRPC<UploadTaskQueueConfig>(IRPCActionType.UPLOAD_TASK_UPDATE_SETTINGS, {
+          [key]: submitted,
+        })
         if (!saved) throw new Error('Missing settings acknowledgement')
         await refreshTaskStatus()
         if (pendingSettings.get(key) === request && settings[key] === submitted) {

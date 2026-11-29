@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted } from 'vue'
 
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 export function useATagClick() {
@@ -18,7 +19,7 @@ export function useATagClick() {
     if (target.origin === current.origin && target.pathname === current.pathname && target.search === current.search)
       return
     e.preventDefault()
-    window.electron.sendRPC(IRPCActionType.OPEN_URL, anchor.href)
+    rendererIpc.sendRPC(IRPCActionType.OPEN_URL, anchor.href)
   }
 
   onMounted(() => {

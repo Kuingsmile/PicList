@@ -69,6 +69,7 @@ import SettingCard from '@/components/common/SettingCard.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
 import useMessage from '@/composables/useMessage'
 import { getNewBucketConfig } from '@/manage/utils/newBucketConfig'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 const {
@@ -139,7 +140,7 @@ async function createNewBucket() {
     }
     if (unmounted || !visible.value) return
     if (provider === 'tcyun') resultMap.BucketName = `${resultMap.BucketName}-${appId}`
-    const result = await window.electron.triggerRPC<ICreateBucketResult>(
+    const result = await rendererIpc.triggerRPC<ICreateBucketResult>(
       IRPCActionType.MANAGE_CREATE_BUCKET,
       alias,
       resultMap,

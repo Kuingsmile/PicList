@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { getConfig, saveConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
+import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getProviderCapabilities } from '#/providerCapabilities'
 interface BucketDomainOptions extends Pick<BucketLocation, 'configMap' | 'currentPicBedName'>, BucketViewLifecycle {}
@@ -63,7 +64,7 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
       } else if (currentPicBedName.value === 'github') {
         defaultUrl = 'main'
       }
-      const res = await window.electron.triggerRPC<any>(
+      const res = await rendererIpc.triggerRPC<any>(
         IRPCActionType.MANAGE_GET_BUCKET_DOMAIN,
         configMap.value.alias,
         param,

@@ -163,6 +163,7 @@ import { useI18n } from 'vue-i18n'
 import { useDragEventListeners } from '@/composables/useDragEventListeners'
 import { osGlobal } from '@/composables/useGlobal'
 import { getConfig } from '@/services/configService'
+import { rendererIpc } from '@/services/rendererIpc'
 import { createUploadProgressTracker, type UploadProgressState } from '@/utils/uploadProgress'
 import { UPDATE_MINI_ICON, UPLOAD_PROGRESS } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -259,7 +260,7 @@ async function initLogoPath() {
     logoPath.value = ''
     return
   }
-  const base64 = await window.electron.triggerRPC<string>(
+  const base64 = await rendererIpc.triggerRPC<string>(
     IRPCActionType.MANAGE_CONVERT_PATH_TO_BASE64,
     config.settings.customMiniIcon,
   )
@@ -329,7 +330,7 @@ function onDrop(e: DragEvent) {
     } else if (items[0].type === 'text/plain') {
       const str = e.dataTransfer.getData(items[0].type)
       if (isUrl(str)) {
-        window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: str }])
+        rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: str }])
       }
     }
   }
@@ -341,7 +342,7 @@ function handleURLDrag(items: DataTransferItemList, dataTransfer: DataTransfer) 
   const urlString = dataTransfer.getData(items[1].type)
   const urlMatch = urlString.match(/<img.*src="(.*?)"/)
   if (urlMatch) {
-    window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [
+    rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [
       {
         path: urlMatch[1],
       },
@@ -368,7 +369,7 @@ function ipcSendFiles(files: FileList) {
     }
     sendFiles.push(obj)
   })
-  window.electron.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, sendFiles)
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, sendFiles)
 }
 
 function handleMouseDown(e: MouseEvent) {
@@ -396,7 +397,7 @@ function flushWindowPos() {
   cancelAnimationFrame(moveFrame)
   moveFrame = 0
   if (!pendingWindowPos) return
-  window.electron.sendRPC(IRPCActionType.SET_MINI_WINDOW_POS, { ...pendingWindowPos, width: 64, height: 64 })
+  rendererIpc.sendRPC(IRPCActionType.SET_MINI_WINDOW_POS, { ...pendingWindowPos, width: 64, height: 64 })
   pendingWindowPos = undefined
 }
 
@@ -431,13 +432,13 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 function openContextMenu() {
-  window.electron.sendRPC(IRPCActionType.SHOW_MINI_PAGE_MENU)
+  rendererIpc.sendRPC(IRPCActionType.SHOW_MINI_PAGE_MENU)
 }
 
 onBeforeMount(async () => {
   removeListeners = window.electron.ipcRendererOn(UPLOAD_PROGRESS, uploadProgressHandler)
   removeIconListener = window.electron.ipcRendererOn(UPDATE_MINI_ICON, updateMiniIconHandler)
-  window.electron.sendRPC(IRPCActionType.UPLOAD_PROGRESS_SUBSCRIBE)
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_PROGRESS_SUBSCRIBE)
   window.addEventListener('mousedown', handleMouseDown, false)
   window.addEventListener('mousemove', handleMouseMove, false)
   window.addEventListener('mouseup', handleMouseUp, false)
@@ -449,7 +450,7 @@ onBeforeUnmount(() => {
   logoLoadVersion++
   clearTimeout(progressHideTimer)
   cancelAnimationFrame(moveFrame)
-  window.electron.sendRPC(IRPCActionType.UPLOAD_PROGRESS_UNSUBSCRIBE)
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_PROGRESS_UNSUBSCRIBE)
   removeListeners()
   removeIconListener()
   window.removeEventListener('mousedown', handleMouseDown, false)

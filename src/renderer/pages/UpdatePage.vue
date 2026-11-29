@@ -184,6 +184,7 @@ import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import MarkdownContent from '@/components/common/MarkdownContent.vue'
+import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, saveWithFeedback } from '@/services/rpcService'
 import { renderMarkdown } from '@/utils/markdown'
 import { SHOW_UPDATE_INFO, UPDATE_PROGRESS } from '#/constants/ipcChannels'
@@ -252,21 +253,21 @@ function downloadUpdate() {
   if (!updateInfo.value) return
   updateInfo.value.type = 'downloading'
   downloadProgress.value = 0
-  window.electron.sendRPC(IRPCActionType.DOWNLOAD_UPDATE)
+  rendererIpc.sendRPC(IRPCActionType.DOWNLOAD_UPDATE)
 }
 
 function goToDownloadPage() {
-  window.electron.sendRPC(IRPCActionType.GO_TO_DOWNLOAD_PAGE)
+  rendererIpc.sendRPC(IRPCActionType.GO_TO_DOWNLOAD_PAGE)
   closeWindow()
 }
 
 function installUpdate() {
-  window.electron.sendRPC(IRPCActionType.INSTALL_UPDATE)
+  rendererIpc.sendRPC(IRPCActionType.INSTALL_UPDATE)
 }
 
 // A running download continues in the main process after the window closes.
 function closeWindow() {
-  window.electron.sendRPC(IRPCActionType.CLOSE_CURRENT_WINDOW)
+  rendererIpc.sendRPC(IRPCActionType.CLOSE_CURRENT_WINDOW)
 }
 
 useEventListener('keydown', event => {
