@@ -11,9 +11,16 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { type EditorLanguage, editorLanguages } from '@/utils/editorLanguages'
+
 const model = defineModel<string>({ default: '' })
-const { language = 'javascript', readOnly = false } = defineProps<{
-  language?: 'css' | 'javascript' | 'json' | 'plaintext'
+const {
+  language = 'javascript',
+  readOnly = false,
+  wrap = true,
+} = defineProps<{
+  language?: EditorLanguage
+  wrap?: boolean
   readOnly?: boolean
 }>()
 const emit = defineEmits<{ save: [] }>()
@@ -24,12 +31,15 @@ const accessMode = new Compartment()
 const colorTheme = new Compartment()
 let themeObserver: MutationObserver | undefined
 let currentText = ''
-
-const languages = {
-  css: async () => (await import('@codemirror/lang-css')).css(),
-  javascript: async () => (await import('@codemirror/lang-javascript')).javascript(),
-  json: async () => (await import('@codemirror/lang-json')).json(),
+let mixedLineEndings = false
+let lineEnding = '\n'
+function acceptText(value: string) {
+  currentText = value
+  lineEnding = value.match(/\r\n|\r|\n/)?.[0] ?? '\n'
+  mixedLineEndings = /[\r\n]/.test(value.replaceAll(lineEnding, ''))
 }
+
+const wrapping = new Compartment()
 
 function theme(): Extension {
   return document.documentElement.dataset.theme === 'dark' ? oneDark : syntaxHighlighting(defaultHighlightStyle)
@@ -40,7 +50,7 @@ function access(): Extension {
 }
 
 onMounted(() => {
-  currentText = model.value
+  acceptText(model.value)
   view.value = new EditorView({
     parent: editorRef.value!,
     doc: currentText,
@@ -60,13 +70,33 @@ onMounted(() => {
         ...searchKeymap,
       ]),
       search({ top: true }),
-      EditorView.lineWrapping,
+      wrapping.of(wrap ? EditorView.lineWrapping : []),
       languageMode.of([]),
       colorTheme.of(theme()),
       accessMode.of(access()),
       EditorView.updateListener.of(update => {
         if (!update.docChanged || update.transactions.some(tr => tr.annotation(Transaction.remote))) return
-        currentText = update.state.doc.toString()
+        if (mixedLineEndings) {
+          // CodeMirror offsets count every line break as one character. Keep the original separators in unchanged ranges.
+          let raw = 0
+          let offset = 0
+          const takeUntil = (end: number) => {
+            const start = raw
+            while (offset < end) {
+              if (currentText[raw++] === '\r' && currentText[raw] === '\n') raw++
+              offset++
+            }
+            return currentText.slice(start, raw)
+          }
+          const parts: string[] = []
+          update.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+            parts.push(takeUntil(from), inserted.sliceString(0, undefined, lineEnding))
+            takeUntil(to)
+          })
+          currentText = parts.join('') + currentText.slice(raw)
+        } else {
+          currentText = update.state.doc.sliceString(0, undefined, lineEnding)
+        }
         model.value = currentText
       }),
     ],
@@ -83,7 +113,7 @@ watch([view, () => language], async ([editor, mode], _, onCleanup) => {
   })
   editor.dispatch({ effects: languageMode.reconfigure([]) })
   if (mode !== 'plaintext') {
-    const extension = await languages[mode]()
+    const extension = await editorLanguages[mode]()
     if (active) editor.dispatch({ effects: languageMode.reconfigure(extension) })
   }
 })
@@ -92,10 +122,14 @@ watch(
   () => readOnly,
   () => view.value?.dispatch({ effects: accessMode.reconfigure(access()) }),
 )
+watch(
+  () => wrap,
+  () => view.value?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) }),
+)
 watch(model, value => {
   const editor = view.value
   if (!editor || currentText === value) return
-  currentText = value
+  acceptText(value)
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: value },
     annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],

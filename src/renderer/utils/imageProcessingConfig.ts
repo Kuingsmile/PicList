@@ -80,10 +80,7 @@ const compressDefaults = {
   reSizePercent: 0,
 }
 
-const watermarkDefaults = {
-  isAddWatermark: false,
-  randomWatermark: false,
-  watermarkPresets: [] as WatermarkPreset[],
+export const watermarkAppearanceDefaults = {
   watermarkType: 'text',
   isFullScreenWatermark: false,
   watermarkDegree: 0,
@@ -99,7 +96,12 @@ const watermarkDefaults = {
 
 export const imageProcessingDefaults = {
   compress: compressDefaults,
-  watermark: watermarkDefaults,
+  watermark: {
+    isAddWatermark: false,
+    randomWatermark: false,
+    watermarkPresets: [] as WatermarkPreset[],
+    ...watermarkAppearanceDefaults,
+  },
   skipProcess: { skipProcessExtList: 'zip,rar,7z,tar,gz,tar.gz,tar.bz2,tar.xz' },
   rename: { enable: false, format: '{filename}' },
   naming: { autoRename: false, manualRename: false },
@@ -155,6 +157,7 @@ export function resolveImageProcessingConfig(
   provider = '',
 ) {
   const compress = resolveGroup(compressDefaults, global.compress ?? {}, profile.compress ?? {}, provider)
+  const watermarkDefaults = imageProcessingDefaults.watermark
   const watermark = resolveGroup(watermarkDefaults, global.watermark ?? {}, profile.watermark ?? {}, provider)
   normalizeGroup(compressDefaults, compress)
   normalizeGroup(watermarkDefaults, watermark)

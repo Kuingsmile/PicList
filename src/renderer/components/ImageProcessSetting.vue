@@ -1,5 +1,5 @@
 <template>
-  <div class="@container flex h-full min-h-0 flex-col gap-3 p-4 text-main">
+  <div ref="studioElement" class="@container flex h-full min-h-0 flex-col gap-3 p-4 text-main">
     <template v-if="isInitialized">
       <ScopeBar />
       <div
@@ -61,10 +61,13 @@
               />
             </div>
           </SettingSection>
-          <component :is="panels[activeCategory]" v-else :key="activeCategory" />
+          <template v-else>
+            <ProcessingSample v-if="!wideLayout" :settings="effectiveSettings" />
+            <component :is="panels[activeCategory]" :key="activeCategory" />
+          </template>
         </div>
         <aside
-          v-if="view === 'edit'"
+          v-if="view === 'edit' && wideLayout"
           class="no-scrollbar min-h-0 overflow-y-auto overscroll-contain scroll-fade-y @max-[980px]:hidden"
           :aria-label="t('pages.imageProcess.design.livePreview')"
         >
@@ -136,6 +139,7 @@
 
 <script lang="ts" setup>
 import { ArrowLeft, Check, CircleAlert, Globe, LoaderCircle, RotateCw, UserRound } from '@lucide/vue'
+import { useElementSize } from '@vueuse/core'
 import { computed, nextTick, onBeforeMount, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -150,6 +154,7 @@ import {
   useImageProcessStudio,
 } from '@/components/imageProcess/context'
 import GeneralPanel from '@/components/imageProcess/GeneralPanel.vue'
+import ProcessingSample from '@/components/imageProcess/ProcessingSample.vue'
 import RenamePanel from '@/components/imageProcess/RenamePanel.vue'
 import ScopeBar from '@/components/imageProcess/ScopeBar.vue'
 import SkipProcessPanel from '@/components/imageProcess/SkipProcessPanel.vue'
@@ -192,6 +197,9 @@ const panels = {
   rename: RenamePanel,
   skipProcess: SkipProcessPanel,
 }
+const studioElement = useTemplateRef('studioElement')
+const { width } = useElementSize(studioElement)
+const wideLayout = computed(() => width.value > 980)
 const content = useTemplateRef('content')
 const unsupportedCategory = computed(
   () => scope.value === 'provider' && globalOrConfigCategories.includes(activeCategory.value),

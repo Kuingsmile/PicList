@@ -6,12 +6,14 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
 import fs from 'fs-extra'
 
+import type { BucketTextWrite } from '#/bucketText'
 import { LISTING_PAGE_ITEMS } from '#/listing'
 import type { ListingContext } from '~/manage/listingRequest'
 import { formatError } from '~/manage/utils/common'
 import { scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
 import { scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
+import { editExistingFile, getLocalRevision, isEditDirectory, recoverLocalEdit } from '~/utils/editExistingFile'
 import { isImage } from '~/utils/filesystem'
 import { scopedLocalPath, unlinkScopedLocalFile } from '~/utils/scopedPath'
 
@@ -69,6 +71,7 @@ class LocalApi {
       if (!stats.isDirectory() || stats.isSymbolicLink())
         throw new Error('Listing path must be a directory without a symbolic link')
       isRoot = false
+      const pendingEdits: string[] = []
       let handle: fs.Dir | undefined
       try {
         await listing.wait(async () => {
@@ -88,6 +91,10 @@ class LocalApi {
           if (++scanned % 64 === 0) await listing.wait(() => yieldToEventLoop())
           // Broken links and links to inaccessible targets need no target lookup.
           if (dirent.isSymbolicLink()) continue
+          if (dirent.isDirectory() && isEditDirectory(dirent.name)) {
+            pendingEdits.push(dirent.name)
+            continue
+          }
           const filePath = path.join(directory, dirent.name)
           const stats = await listing.wait(() => fs.lstat(filePath))
           if (stats.isDirectory() && recursive) directories.push(filePath)
@@ -95,6 +102,19 @@ class LocalApi {
         }
       } finally {
         await handle?.close()
+      }
+      for (const name of pendingEdits) {
+        const dir = path.join(directory, name)
+        const restored = await listing.wait(() => recoverLocalEdit(directory, name))
+        if (restored === true) continue
+        const filePath = restored || dir
+        const stats = await listing
+          .wait(() => fs.lstat(filePath))
+          .catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ENOENT') throw error
+          })
+        if (stats && (stats.isFile() || (!recursive && stats.isDirectory())))
+          yield { name: path.basename(filePath), path: filePath, stats }
       }
     }
   }
@@ -243,6 +263,15 @@ class LocalApi {
       this.logParam(error, 'deleteBucketFolder')
     }
     return result
+  }
+
+  async getTextRevision(key: string) {
+    return getLocalRevision(await this.scopedPath(key))
+  }
+
+  async saveBucketText({ bucketName, key, content, original, fileRevision }: BucketTextWrite): Promise<boolean> {
+    if (bucketName !== 'local' || !fileRevision) return false
+    return editExistingFile(await this.scopedPath(key), original, content, fileRevision)
   }
 
   async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {

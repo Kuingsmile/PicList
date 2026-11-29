@@ -22,7 +22,7 @@ import { computed } from 'vue'
 
 import { useThumbnail } from '@/composables/useThumbnail'
 import { getFileIconPath } from '@/manage/utils/filePresentation'
-import { fetchPreviewResponse } from '@/manage/utils/filePreview'
+import { fetchPreviewResponse, webdavPreviewSource } from '@/manage/utils/filePreview'
 import type { ThumbnailCache } from '@/manage/utils/thumbnailCache'
 
 const { item, url, config, cache, isShowThumbnail } = defineProps<{
@@ -56,10 +56,9 @@ const {
   () => isShowThumbnail && item.isImage,
   [cacheKey, () => cache],
   signal => {
-    const target = url
-    const credentials = { authType: config.authType, username: config.username, password: config.password }
+    const target = webdavPreviewSource(url, item.key, config)
     return cache.get(cacheKey.value, signal, 5 * 60_000, async signal => {
-      const res = await fetchPreviewResponse(target, signal, credentials)
+      const res = await fetchPreviewResponse(target.url, signal, target.webdav)
       return res.blob()
     })
   },

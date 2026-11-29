@@ -5,12 +5,14 @@ import path from 'node:path'
 
 import { AuthType, createClient, FileStat, ProgressEvent, WebDAVClient, WebDAVClientOptions } from 'webdav'
 
+import type { BucketTextWrite } from '#/bucketText'
 import { formatEndpoint } from '#/utils/url'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { encodeObjectPath, formatError, getInnerAgent } from '~/manage/utils/common'
 import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
+import { canWriteUtf8, isStrongETag, textObjectHeaders } from '~/manage/utils/textEdit'
 import { MIB, scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
 import { getAuthHeader } from '~/utils/digestAuth'
 import { isImage } from '~/utils/filesystem'
@@ -245,6 +247,43 @@ class WebdavplistApi {
       this.logParam(error, 'getPreSignedUrl')
     }
     return result
+  }
+
+  async saveBucketText({ bucketName, key, content, original, etag }: BucketTextWrite): Promise<boolean> {
+    // webdav strips the quotes from getetag when it constructs a FileStat.
+    if (!etag || etag.startsWith('W/') || bucketName !== 'webdav') return false
+    const target = this.scopedPath(key)
+    const url = this.endpoint.replace(/\/+$/, '') + '/' + encodeObjectPath(target.slice(1))
+    const response = await this.ctx.customRequest(target, {
+      url,
+      method: 'GET',
+      headers: { 'Accept-Encoding': 'identity' },
+    })
+    const bytes = Buffer.from(await response.arrayBuffer())
+    const raw: Record<string, string> = {}
+    response.headers.forEach((value, name) => {
+      raw[name] = value
+    })
+    const headers = textObjectHeaders(raw)
+    const tag = response.headers.get('etag')
+    if (
+      !isStrongETag(tag) ||
+      (tag !== etag && tag.slice(1, -1) !== etag) ||
+      !bytes.equals(Buffer.from(original)) ||
+      !canWriteUtf8(content, headers['content-type'], headers['content-encoding'])
+    )
+      return false
+    // A conditional PUT updates the existing WebDAV resource and its dead properties in place.
+    const saved = await this.ctx.customRequest(target, {
+      method: 'PUT',
+      url,
+      data: Buffer.from(content),
+      headers: {
+        ...headers,
+        'If-Match': tag,
+      },
+    })
+    return saved.status === 200 || saved.status === 204
   }
 
   async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {

@@ -2,8 +2,15 @@ import { computed, onScopeDispose, shallowRef } from 'vue'
 
 import { loadFilePreview, type PreviewKind, type PreviewSource } from '@/manage/utils/filePreview'
 
+export interface FilePreview {
+  kind: PreviewKind
+  content: string
+  loading?: boolean
+  save?: (content: string) => Promise<boolean | undefined>
+}
+
 export function useFilePreview() {
-  const preview = shallowRef<{ kind: PreviewKind; content: string }>()
+  const preview = shallowRef<FilePreview>()
   let controller: AbortController | undefined
   let objectUrl = ''
 
@@ -19,17 +26,25 @@ export function useFilePreview() {
     close()
     const request = new AbortController()
     controller = request
+    if (kind === 'image') preview.value = { kind, content: '', loading: true }
     try {
+      const canSave = source.prepareSave ? await source.prepareSave().catch(() => false) : true
+      if (request.signal.aborted) return
       const content = await loadFilePreview(kind, source, request.signal)
       // RPCs cannot be cancelled; an older request must never reopen a preview.
       if (request.signal.aborted) return
       if (typeof content === 'string') {
         preview.value = { kind, content }
+      } else if ('editable' in content) {
+        const save = source.save
+        const prefix = content.bom ? '\uFEFF' : ''
+        preview.value = {
+          kind,
+          content: content.text,
+          save: canSave && content.editable && save ? text => save(prefix + text, prefix + content.text) : undefined,
+        }
       } else {
-        // Servers may return application/octet-stream, and blob URLs have no file extension.
-        const needsMediaType = (kind === 'audio' || kind === 'video') && !/^(video|audio)\//.test(content.type)
-        const blob = needsMediaType && source.mimeType ? content.slice(0, content.size, source.mimeType) : content
-        objectUrl = URL.createObjectURL(blob)
+        objectUrl = URL.createObjectURL(content)
         preview.value = { kind, content: objectUrl }
       }
     } catch (error) {
@@ -41,7 +56,7 @@ export function useFilePreview() {
     return computed({
       get: () => preview.value?.kind === kind,
       set: (value: boolean) => {
-        if (!value) close()
+        if (!value && preview.value?.kind === kind) close()
       },
     })
   }

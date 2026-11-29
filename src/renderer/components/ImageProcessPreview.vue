@@ -16,6 +16,7 @@
         </p>
       </div>
     </header>
+    <ProcessingSample :settings="settings" />
     <dl class="mt-3 flex flex-col" data-testid="processing-live-result">
       <div
         v-for="summary in summaries"
@@ -65,6 +66,7 @@
           {{ t('pages.imageProcess.studio.reviewIntro', { provider: providerName, config: configName }) }}
         </p>
       </template>
+      <ProcessingSample :settings="settings" />
       <div class="grid grid-cols-3 gap-3 @max-[720px]:grid-cols-2" data-testid="processing-live-result">
         <button
           v-for="summary in summaries"
@@ -226,6 +228,7 @@ import { useI18n } from 'vue-i18n'
 import CustomSwitch from '@/components/common/CustomSwitch.vue'
 import SettingSection from '@/components/common/SettingSection.vue'
 import { categoryIcons, globalOrConfigCategories, type ProcessingCategory } from '@/components/imageProcess/context'
+import ProcessingSample from '@/components/imageProcess/ProcessingSample.vue'
 import SourceBadge from '@/components/imageProcess/SourceBadge.vue'
 import type {
   ProcessingConfigSource,

@@ -1,3 +1,4 @@
+import type { BucketTextTarget, BucketTextWrite } from '#/bucketText'
 import { IRPCActionType, IRPCType } from '~/constants'
 import getManageApi from '~/manage'
 
@@ -54,6 +55,18 @@ export default [
     handler: async (_: IIPCEvent, args: [currentPicBed: string, param: IStringKeyMap]) => {
       return (await getManageApi(args[0])).getPreSignedUrl(args[1])
     },
+    type: IRPCType.INVOKE,
+  },
+  {
+    action: IRPCActionType.MANAGE_GET_TEXT_REVISION,
+    handler: async (_: IIPCEvent, [alias, target]: [string, BucketTextTarget]) =>
+      (await getManageApi(alias)).getTextRevision(target),
+    type: IRPCType.INVOKE,
+  },
+  {
+    action: IRPCActionType.MANAGE_SAVE_BUCKET_TEXT,
+    handler: async (_: IIPCEvent, [alias, request]: [string, BucketTextWrite]) =>
+      (await getManageApi(alias)).saveBucketText(request),
     type: IRPCType.INVOKE,
   },
   {

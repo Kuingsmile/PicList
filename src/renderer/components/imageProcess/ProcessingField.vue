@@ -2,13 +2,13 @@
   <div
     :data-processing-field="field"
     class="relative flex min-w-0 flex-col rounded-lg border bg-bg-secondary shadow-sm transition-colors duration-fast"
-    :class="[p1 ? 'p-1' : 'p-4', customized ? 'border-accent/60' : 'border-border']"
+    :class="[p1 ? 'p-1' : 'p-4', !preset && customized ? 'border-accent/60' : 'border-border']"
   >
     <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-none p-0" :disabled="unsupported">
       <slot />
     </fieldset>
     <div
-      v-if="unsupported || inactive || showSources || customized || masked"
+      v-if="!preset && (unsupported || inactive || showSources || customized || masked)"
       class="flex flex-col gap-2 text-xs"
       :class="p1 ? 'px-3 pb-2.5' : 'mt-3'"
     >
@@ -80,6 +80,7 @@ const {
   inactive = '',
 } = defineProps<{
   field: string
+  preset?: boolean
   p1?: boolean
   unsupported?: boolean
   inactive?: string

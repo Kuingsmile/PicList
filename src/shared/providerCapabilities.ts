@@ -5,6 +5,7 @@ interface ConsoleContext {
 
 interface ProviderCapabilities {
   canCreateBucket: boolean
+  canEditText: boolean
   canRename: boolean
   supportsFolders: boolean
   supportsBatchDelete: boolean
@@ -20,6 +21,7 @@ interface ProviderCapabilities {
 
 const defaults: ProviderCapabilities = {
   canCreateBucket: false,
+  canEditText: false,
   canRename: false,
   supportsFolders: false,
   supportsBatchDelete: false,
@@ -36,6 +38,7 @@ const defaults: ProviderCapabilities = {
 const objectStorage: ProviderCapabilities = {
   ...defaults,
   canCreateBucket: true,
+  // Enable replacement only for APIs with a server-enforced revision precondition.
   canRename: true,
   supportsFolders: true,
   supportsBatchDelete: true,
@@ -60,12 +63,14 @@ export const PROVIDER_CAPABILITIES = {
   qiniu: { ...objectStorage, retryUrl: 'custom', consoleUrl: 'https://portal.qiniu.com' },
   s3plist: {
     ...objectStorage,
+    canEditText: true,
     domainMode: 'manual',
     thumbnailStrategy: 's3',
     consoleUrl: 'https://aws.amazon.com/cn/s3/',
   },
   github: {
     ...defaults,
+    canEditText: true,
     supportsFolders: true,
     supportsPresignedUrl: true,
     supportsPaging: true,
@@ -104,6 +109,7 @@ export const PROVIDER_CAPABILITIES = {
   sftp: { ...filesystem, consoleUrl: 'https://github.com/imba97/picgo-plugin-sftp-uploader' },
   webdavplist: {
     ...filesystem,
+    canEditText: true,
     supportsPresignedUrl: true,
     thumbnailStrategy: 'webdav',
     consoleUrl: ({ endpoint }) => {
@@ -123,7 +129,11 @@ export function isManageProvider(name: string): name is ManageProvider {
   return Object.hasOwn(PROVIDER_CAPABILITIES, name)
 }
 
-export function getProviderCapabilities(name: string): Readonly<ProviderCapabilities> {
+// The local editor needs Windows' exclusive file handle to update the original inode safely.
+const windowsLocal = { ...PROVIDER_CAPABILITIES.local, canEditText: true }
+
+export function getProviderCapabilities(name: string, platform?: string): Readonly<ProviderCapabilities> {
+  if (name === 'local' && platform === 'win32') return windowsLocal
   return isManageProvider(name) ? PROVIDER_CAPABILITIES[name] : defaults
 }
 

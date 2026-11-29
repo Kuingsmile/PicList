@@ -1,71 +1,21 @@
 <template>
-  <CustomModal
-    v-model:visible="isShowImagePreview"
-    :title="fileName || t('pages.manage.bucket.imagePreview')"
-    :description="fileName ? t('pages.manage.bucket.imagePreview') : ''"
-    width="auto"
-    height="auto"
-    max-width="90vw"
-  >
-    <div
-      class="flex min-h-[200px] min-w-[320px] items-center justify-center p-4"
-      :style="{
-        backgroundColor: 'var(--color-background-tertiary)',
-        backgroundImage:
-          'linear-gradient(45deg, var(--color-background-secondary) 25%, transparent 25%), linear-gradient(-45deg, var(--color-background-secondary) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--color-background-secondary) 75%), linear-gradient(-45deg, transparent 75%, var(--color-background-secondary) 75%)',
-        backgroundSize: '20px 20px',
-        backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0',
-      }"
-    >
-      <img
-        v-if="isShowImagePreview"
-        :referrerpolicy="getPreviewReferrerPolicy(previewContent)"
-        :src="previewContent"
-        :alt="fileName"
-        class="max-h-[72vh] max-w-full rounded-md object-contain shadow-md"
-        @error="handlePreviewError('image')"
-      />
-    </div>
-  </CustomModal>
-
-  <CustomModal
-    v-model:visible="isShowMarkDownDialog"
-    width="80vw"
-    height="80vh"
-    :title="fileName || t('pages.manage.bucket.preview')"
-    :description="fileName ? t('pages.manage.bucket.preview') : ''"
-  >
-    <div class="flex h-full min-h-0 w-full p-4">
-      <MarkdownContent
-        :html="markDownContent"
-        class="w-full overflow-auto rounded-lg border border-border-secondary bg-bg-secondary px-6 py-4 select-text"
-      />
-    </div>
-  </CustomModal>
-
-  <CustomModal
-    v-model:visible="isShowTextFileDialog"
-    width="80vw"
-    height="80vh"
-    :title="fileName || t('pages.manage.bucket.preview')"
-    :description="fileName ? t('pages.manage.bucket.preview') : ''"
-  >
-    <div class="flex h-full min-h-0 w-full flex-col gap-2 p-4">
-      <div class="flex shrink-0 items-center justify-end gap-2">
-        <CustomSwitch v-model="wrapText" :title="t('pages.manage.bucket.wrapLines')" small tighter no-border no-hover />
-        <CustomButton
-          type="secondary"
-          :icon="CopyIcon"
-          :text="t('common.copy')"
-          class="h-[30px] px-3! py-0!"
-          @click="copyText"
-        />
-      </div>
-      <pre
-        class="m-0 min-h-0 flex-1 overflow-auto rounded-lg border border-border-secondary bg-bg-secondary p-4 font-mono text-[13px] leading-relaxed text-main select-text"
-        :class="wrapText ? 'wrap-anywhere whitespace-pre-wrap' : 'whitespace-pre'"
-        >{{ previewContent }}</pre>
-    </div>
+  <ImagePreview
+    v-model:gallery-slider-control="slider"
+    :current-preview-image="currentImage"
+    :total="images.length"
+    @retry="retryImage"
+  />
+  <BucketTextPreview
+    v-if="preview && (preview.kind === 'markdown' || preview.kind === 'text')"
+    :key="item?.key"
+    :file-name="fileName"
+    :preview="preview"
+    @copy="emit('copy', $event)"
+    @close="filePreview.close"
+    @saved="onSaved"
+  />
+  <CustomModal v-model:visible="showPdf" :title="fileName" width="85vw" height="90vh" :scrollable="false">
+    <embed v-if="showPdf" :src="previewContent" type="application/pdf" :title="fileName" class="block h-full w-full" />
   </CustomModal>
 
   <CustomModal
@@ -80,10 +30,9 @@
         class="h-full w-full object-contain"
         :src="previewContent"
         :volume="0.6"
-        autoplay
+        preload="metadata"
         controls
         playsinline
-        loop
         @error="handlePreviewError('video')"
       />
     </div>
@@ -101,9 +50,8 @@
         class="w-full"
         :src="previewContent"
         :volume="0.6"
-        autoplay
+        preload="metadata"
         controls
-        loop
         @error="handlePreviewError('audio')"
       />
     </div>
@@ -111,46 +59,63 @@
 </template>
 
 <script setup lang="ts">
-import { CopyIcon } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import CustomButton from '@/components/common/CustomButton.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
-import CustomSwitch from '@/components/common/CustomSwitch.vue'
-import MarkdownContent from '@/components/common/MarkdownContent.vue'
-import { useFilePreview } from '@/composables/useFilePreview'
+import ImagePreview from '@/components/ImagePreview.vue'
+import type { useFilePreview } from '@/composables/useFilePreview'
+import type { BucketFile } from '@/manage/types/bucket'
 import { getPreviewReferrerPolicy } from '@/manage/utils/filePreview'
-import { renderMarkdown } from '@/utils/markdown'
 
-const { filePreview, fileName = '' } = defineProps<{
+const BucketTextPreview = defineAsyncComponent(() => import('./BucketTextPreview.vue'))
+const {
+  filePreview,
+  item = undefined,
+  images,
+} = defineProps<{
   filePreview: ReturnType<typeof useFilePreview>
-  fileName?: string
+  item?: BucketFile
+  images: BucketFile[]
 }>()
-const emit = defineEmits<{ error: []; copy: [text: string] }>()
+const emit = defineEmits<{ error: []; copy: [text: string]; open: [item: BucketFile]; saved: [] }>()
 const { t } = useI18n()
-
-const isShowImagePreview = filePreview.visible('image')
-
-const isShowMarkDownDialog = filePreview.visible('markdown')
-
-const isShowTextFileDialog = filePreview.visible('text')
-
+const fileName = computed(() => item?.fileName ?? '')
+const preview = computed(() => filePreview.preview.value)
+const previewContent = computed(() => preview.value?.content ?? '')
+const showPdf = filePreview.visible('pdf')
 const isShowVideoFileDialog = filePreview.visible('video')
-
 const isShowAudioFileDialog = filePreview.visible('audio')
-
-const previewContent = computed(() => filePreview.preview.value?.content ?? '')
-
-const markDownContent = computed(() => (isShowMarkDownDialog.value ? renderMarkdown(previewContent.value) : ''))
-const wrapText = ref(true)
-
-function copyText() {
-  emit('copy', previewContent.value)
+const slider = computed({
+  get: () => ({
+    visible: preview.value?.kind === 'image',
+    index: Math.max(
+      0,
+      images.findIndex(i => i.key === item?.key),
+    ),
+  }),
+  set: ({ visible, index }) => {
+    if (!visible) filePreview.close()
+    else if (images[index]) emit('open', images[index])
+  },
+})
+const currentImage = computed(() =>
+  preview.value?.kind === 'image' && !preview.value.loading
+    ? {
+        src: previewContent.value,
+        intro: fileName.value,
+        referrerPolicy: getPreviewReferrerPolicy(previewContent.value),
+      }
+    : undefined,
+)
+function onSaved() {
+  filePreview.close()
+  emit('saved')
 }
-
-function handlePreviewError(kind: 'image' | 'video' | 'audio') {
-  // Media errors can arrive while the modal's leave transition is still running.
-  if (filePreview.preview.value?.kind === kind) emit('error')
+function retryImage() {
+  if (item) emit('open', item)
+}
+function handlePreviewError(kind: 'video' | 'audio') {
+  if (preview.value?.kind === kind) emit('error')
 }
 </script>

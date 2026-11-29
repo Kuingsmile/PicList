@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -7,6 +8,7 @@ import windowManager from 'apis/app/window/windowManager'
 import fs from 'fs-extra'
 import { get, set, unset } from 'lodash-es'
 
+import { type BucketTextTarget, type BucketTextWrite, isBucketTextFile } from '#/bucketText'
 import { getProviderCapabilities, isManageProvider, type ManageProvider } from '#/providerCapabilities'
 import { ResourceCache } from '#/utils/resourceCache'
 import { IWindowList } from '~/constants'
@@ -17,6 +19,7 @@ import { formatError, isInputConfigValid } from '~/manage/utils/common'
 import { deletionError } from '~/manage/utils/deleteObjects'
 import { invalidateDogecloudTokens } from '~/manage/utils/dogeAPI'
 import { ManageLogger } from '~/manage/utils/logger'
+import { isStrongETag } from '~/manage/utils/textEdit'
 
 import {
   type DeleteResult,
@@ -43,12 +46,14 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   currentPicBedConfig: IPicBedMangeConfig
 
   private get capabilities() {
-    return getProviderCapabilities(this.currentPicBedConfig.picBedName)
+    return getProviderCapabilities(this.currentPicBedConfig.picBedName, process.platform)
   }
 
   private readonly signedUrls = new ResourceCache<string>(512, () => 1)
   private readonly accounts = new ClientRegistry<ManageApi>()
   private readonly lifetime = new AbortController()
+  private readonly accountVersion = randomUUID()
+  private readonly pendingTextWrites = new Set<string>()
   private provider?: Promise<any>
   private fileVersion?: string
   private refreshing?: Promise<void>
@@ -242,6 +247,8 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     method: string,
     stream = false,
   ) {
+    const region = param?.bucketConfig?.Location
+    const branch = param?.customUrl
     if (!isListingRequest(param) || param.accountId !== this.currentPicBed || param.kind !== kind) {
       throw new Error('Invalid listing request identity')
     }
@@ -256,7 +263,38 @@ export class ManageApi extends EventEmitter implements IManageApiType {
         if (kind === 'buckets') return this.listBuckets()
         const client = await this.createClient()
         if (typeof client[method] !== 'function') throw new Error('Unsupported listing operation')
-        return client[method](param, listing)
+        if (kind !== 'files' || !this.capabilities.canEditText) return client[method](param, listing)
+        const withEditTargets = (page: ListingData) => {
+          for (const item of page.fullList) {
+            if (
+              item.isDir ||
+              !isBucketTextFile(item.key) ||
+              (provider === 's3plist' &&
+                (!client.conditionalTextWrites ||
+                  !isStrongETag(item.ETag) ||
+                  item.key.split('/').some((part: string) => part === '.' || part === '..'))) ||
+              (provider === 'webdavplist' && (!item.etag || item.etag.startsWith('W/'))) ||
+              (provider === 'github' && !['100644', '100755'].includes(item.mode))
+            )
+              continue
+            item.textTarget = {
+              alias: accountId,
+              accountVersion: this.accountVersion,
+              bucketName,
+              region,
+              key: item.key,
+              githubBranch: provider === 'github' ? branch : undefined,
+              sha: item.sha,
+              etag: item.ETag || item.etag || item.hash,
+            } satisfies BucketTextTarget
+          }
+          return page
+        }
+        const result = await client[method](param, {
+          ...listing,
+          publish: (page: ListingData) => listing.publish(withEditTargets(page)),
+        })
+        return result && withEditTargets(result)
       },
       stream ? result => window?.webContents.send(listingChannels(kind).result, result) : undefined,
       error => this.errorMsg(error, this.getMsgParam(method)),
@@ -586,6 +624,52 @@ export class ManageApi extends EventEmitter implements IManageApiType {
       memoryBytes: settings.uploadMemoryMB === undefined ? undefined : settings.uploadMemoryMB * 1024 * 1024,
       multipartConcurrency: settings.uploadMultipartConcurrency,
     })
+  }
+
+  async getTextRevision(target: BucketTextTarget): Promise<string | undefined> {
+    const provider = this.currentPicBedConfig?.picBedName
+    if (
+      !target ||
+      target.accountVersion !== this.accountVersion ||
+      target.alias !== this.currentPicBed ||
+      provider !== 'local' ||
+      !this.capabilities.canEditText ||
+      target.bucketName !== provider ||
+      !isBucketTextFile(target.key)
+    )
+      return
+    const client = await this.createClient()
+    return client.getTextRevision(target.key)
+  }
+
+  async saveBucketText(request: BucketTextWrite): Promise<boolean> {
+    if (
+      !request ||
+      request.accountVersion !== this.accountVersion ||
+      request.alias !== this.currentPicBed ||
+      typeof request.bucketName !== 'string' ||
+      !request.bucketName ||
+      typeof request.original !== 'string' ||
+      typeof request.content !== 'string' ||
+      typeof request.key !== 'string' ||
+      !isBucketTextFile(request.key)
+    )
+      return false
+    const identity = JSON.stringify([request.bucketName, request.githubBranch, request.key])
+    if (this.pendingTextWrites.has(identity)) return false
+    this.pendingTextWrites.add(identity)
+    try {
+      const saved = await this.executeWithClient(
+        this.capabilities.canEditText,
+        'saveBucketText',
+        client => client.saveBucketText(request),
+        false,
+      )
+      if (saved) this.signedUrls.clear()
+      return saved
+    } finally {
+      this.pendingTextWrites.delete(identity)
+    }
   }
 
   async getFilePreview(param: { key: string }): Promise<Uint8Array> {

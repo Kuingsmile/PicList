@@ -489,7 +489,10 @@
     <!-- Image Preview -->
     <BucketPreviewDialogs
       :file-preview="filePreview"
-      :file-name="previewFileName"
+      :item="previewItem"
+      :images="previewImages"
+      @open="openFilePreview"
+      @saved="resetParam(true, true)"
       @error="handlePreviewError"
       @copy="copyToClipboard"
     />
@@ -705,7 +708,7 @@ const { domainControl, customDomainList, currentCustomDomain, handleChangeCustom
 
 const {
   filePreview,
-  previewFileName,
+  previewItem,
   openFilePreview,
   handlePreviewError,
   handleGetWebdavConfig,
@@ -1057,6 +1060,8 @@ watch(
   },
   { deep: true, immediate: true, flush: 'sync' },
 )
+
+const previewImages = computed(() => filterList.value.filter(item => !item.isDir && item.isImage))
 
 function getList() {
   if (!searchText.value) {

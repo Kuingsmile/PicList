@@ -1,13 +1,14 @@
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useFilePreview } from '@/composables/useFilePreview'
 import useMessage from '@/composables/useMessage'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, BucketLocation } from '@/manage/types/bucket'
-import type { PreviewKind, PreviewSource } from '@/manage/utils/filePreview'
-import { audioExt, textFileExt, videoExt } from '@/manage/utils/fileTypes'
+import { type PreviewKind, type PreviewSource, webdavPreviewSource } from '@/manage/utils/filePreview'
+import { audioExt, videoExt } from '@/manage/utils/fileTypes'
 import { rendererIpc } from '@/services/rendererIpc'
+import { isBucketTextFile } from '#/bucketText'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { getProviderCapabilities } from '#/providerCapabilities'
 
@@ -17,20 +18,20 @@ export function useBucketFilePreview({
   currentCustomDomain,
 }: Pick<BucketLocation, 'configMap' | 'currentPicBedName' | 'currentCustomDomain'>) {
   const filePreview = useFilePreview()
-  const previewFileName = ref('')
+  const previewItem = shallowRef<BucketFile>()
   const manageStore = useManageStore()
   const message = useMessage()
   const { t } = useI18n()
-  function handleGetWebdavConfig() {
-    return manageStore.config.picBed[configMap.value.alias]
+  function handleGetWebdavConfig(alias = configMap.value.alias) {
+    return manageStore.config.picBed[alias]
   }
 
   function handleGetS3Config(item: BucketFile) {
     return {
-      bucketName: configMap.value.bucketName,
-      region: configMap.value.bucketConfig.Location,
+      bucketName: item.textTarget?.bucketName ?? configMap.value.bucketName,
+      region: item.textTarget?.region ?? configMap.value.bucketConfig.Location,
       key: item.key,
-      customUrl: currentCustomDomain.value,
+      customUrl: item.textTarget?.githubBranch ?? currentCustomDomain.value,
       expires: manageStore.config.settings.PreSignedExpire,
       githubPrivate: configMap.value.bucketConfig.private,
       rawUrl: item.url,
@@ -50,13 +51,16 @@ export function useBucketFilePreview({
     const extension = window.node.path.extname(fileName)
     let kind: PreviewKind
     if (item.isImage) kind = 'image'
-    else if (extension === '.md') kind = 'markdown'
-    else if (textFileExt.includes(extension) || textFileExt.includes(fileName)) kind = 'text'
+    else if (extension === '.pdf') kind = 'pdf'
+    else if (extension === '.md' || extension === '.markdown') kind = 'markdown'
+    else if (isBucketTextFile(fileName)) kind = 'text'
     else if (videoExt.includes(extension)) kind = 'video'
     else if (audioExt.includes(extension)) kind = 'audio'
     else return
 
-    const provider = currentPicBedName.value
+    const alias = item.textTarget?.alias ?? configMap.value.alias
+    const provider = manageStore.config.picBed[alias]?.picBedName ?? currentPicBedName.value
+    const capabilities = getProviderCapabilities(provider, window.electron.platform)
     const source: PreviewSource = {
       url: item.url,
       mimeType: window.node.mime.lookup(fileName) || undefined,
@@ -64,18 +68,20 @@ export function useBucketFilePreview({
     if (provider === 'local' && !/^https?:\/\//i.test(item.url)) {
       // Without a custom URL the item URL is a raw path; '#', '?' and '%' in it would be parsed as URL syntax.
       source.url = window.node.pathToFileURL(item.url)
+      if (kind === 'text' || kind === 'markdown' || kind === 'pdf')
+        source.read = () => window.node.fs.readFile(item.url)
     } else if (provider === 'webdavplist') {
-      const { authType, username, password } = handleGetWebdavConfig()
-      source.webdav = { authType, username, password }
+      Object.assign(
+        source,
+        webdavPreviewSource(item.url, item.key, handleGetWebdavConfig(alias), kind === 'text' || kind === 'markdown'),
+      )
     } else if (provider === 'sftp' && !/^https?:\/\//i.test(item.url)) {
-      const alias = configMap.value.alias
       const key = item.key
       source.read = () => rendererIpc.triggerRPC<Uint8Array>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
     } else if (
-      (manageStore.config.settings.isUsePreSignedUrl && getProviderCapabilities(provider).supportsPresignedUrl) ||
+      (manageStore.config.settings.isUsePreSignedUrl && capabilities.supportsPresignedUrl) ||
       (provider === 'github' && configMap.value.bucketConfig.private)
     ) {
-      const alias = configMap.value.alias
       const params = handleGetS3Config(item)
       source.sign = () =>
         rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, alias, {
@@ -84,9 +90,31 @@ export function useBucketFilePreview({
         })
     }
 
+    if ((kind === 'text' || kind === 'markdown') && item.textTarget && capabilities.canEditText) {
+      const target = { ...item.textTarget }
+      let fileRevision: string | undefined
+      if (provider === 'local') {
+        source.prepareSave = async () => {
+          fileRevision = await rendererIpc.triggerRPC<string>(
+            IRPCActionType.MANAGE_GET_TEXT_REVISION,
+            target.alias,
+            target,
+          )
+          return !!fileRevision
+        }
+      }
+      source.save = (content, original) =>
+        rendererIpc.triggerRPC<boolean>(IRPCActionType.MANAGE_SAVE_BUCKET_TEXT, target.alias, {
+          ...target,
+          fileRevision,
+          content,
+          original,
+        })
+    }
+
     try {
       message.success(t('pages.manage.bucket.startLoadingFile'))
-      previewFileName.value = item.fileName ?? ''
+      previewItem.value = item
       await filePreview.open(kind, source)
     } catch {
       handlePreviewError()
@@ -100,7 +128,7 @@ export function useBucketFilePreview({
 
   return {
     filePreview,
-    previewFileName,
+    previewItem,
     openFilePreview,
     handlePreviewError,
     handleGetWebdavConfig,

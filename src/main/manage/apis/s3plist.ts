@@ -4,18 +4,26 @@ import https from 'node:https'
 import {
   _Object,
   BucketLocationConstraint,
+  ChecksumAlgorithm,
   CommonPrefix,
   CopyObjectCommand,
   CreateBucketCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetBucketLocationCommand,
+  GetBucketOwnershipControlsCommand,
+  GetObjectAclCommand,
   GetObjectCommand,
+  GetObjectLegalHoldCommand,
+  GetObjectLockConfigurationCommand,
+  GetObjectRetentionCommand,
+  GetObjectTaggingCommand,
   ListBucketsCommand,
   ListObjectsV2Command,
   ListObjectsV2CommandOutput,
   PutBucketAclCommand,
   PutObjectCommand,
+  type PutObjectCommandInput,
   PutPublicAccessBlockCommand,
   S3Client,
   S3ClientConfig,
@@ -24,6 +32,7 @@ import { Progress, Upload } from '@aws-sdk/lib-storage'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { NodeHttpHandler } from '@smithy/node-http-handler'
 
+import type { BucketTextWrite } from '#/bucketText'
 import type { DeleteResult } from '#/deletion'
 import type { ListingData } from '#/listing'
 import { formatEndpoint } from '#/utils/url'
@@ -53,8 +62,11 @@ import {
 } from '~/manage/utils/dogeAPI'
 import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
+import { canWriteUtf8, encodeTags, isStrongETag } from '~/manage/utils/textEdit'
 import { MIB, scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
+
+const isAwsS3Host = (host: string) => /(?:^|\.)s3(?:[.-][a-z0-9-]+)*\.(?:amazonaws\.com(?:\.cn)?|api\.aws)$/i.test(host)
 
 class S3plistApi {
   baseOptions: S3ClientConfig
@@ -719,6 +731,128 @@ class S3plistApi {
       this.logParam(error, 'createBucketFolder')
     }
     return result
+  }
+
+  get conditionalTextWrites() {
+    if (this.dogeCloudSupport) return false
+    const endpoint = this.baseOptions.endpoint
+    if (!endpoint) return true
+    if (typeof endpoint !== 'string') return false
+    const { hostname } = new URL(endpoint)
+    return isAwsS3Host(hostname)
+  }
+
+  async saveBucketText({ key, bucketName, region, content, original, etag }: BucketTextWrite): Promise<boolean> {
+    if (!this.conditionalTextWrites || !isStrongETag(etag)) return false
+    await this.getDogeCloudToken()
+    const client = this.createS3Client({
+      ...this.baseOptions,
+      region: region || this.baseOptions.region || 'us-east-1',
+    })
+    const target = { Bucket: bucketName, Key: key }
+    const object = await client.send(new GetObjectCommand({ ...target, IfMatch: etag, ChecksumMode: 'ENABLED' }))
+    const bytes = await object.Body?.transformToByteArray()
+    // GET does not expose a custom KMS encryption context. A new PUT could silently discard it.
+    if (
+      object.ETag !== etag ||
+      !bytes ||
+      !Buffer.from(bytes).equals(Buffer.from(original)) ||
+      !canWriteUtf8(content, object.ContentType, object.ContentEncoding) ||
+      object.MissingMeta ||
+      (object.ServerSideEncryption && object.ServerSideEncryption !== 'AES256') ||
+      object.SSECustomerAlgorithm
+    )
+      return false
+    const expires = object.ExpiresString ? new Date(object.ExpiresString) : object.Expires
+    if (expires && Number.isNaN(expires.getTime())) return false
+    const checksum = Object.values(ChecksumAlgorithm).find(algorithm => object[`Checksum${algorithm}`])
+    const version = { ...target, VersionId: object.VersionId }
+    const [tags, acl] = await Promise.all([
+      client.send(new GetObjectTaggingCommand(version)),
+      client.send(new GetObjectAclCommand(version)),
+    ])
+    if (!tags.TagSet || !acl.Grants?.length || !acl.Owner?.ID) return false
+    // A normal PUT is owned by the writer. Cross-account writes only retain ownership automatically in an enforced bucket.
+    const account = await client.send(new ListBucketsCommand({ MaxBuckets: 1 })).catch(error => {
+      if (error.$metadata?.httpStatusCode === 403) return undefined
+      throw error
+    })
+    if (account?.Owner?.ID !== acl.Owner.ID) {
+      const controls = await client.send(new GetBucketOwnershipControlsCommand({ Bucket: bucketName }))
+      if (!controls.OwnershipControls?.Rules?.some(rule => rule.ObjectOwnership === 'BucketOwnerEnforced')) return false
+    }
+    let retention = { Mode: object.ObjectLockMode, RetainUntilDate: object.ObjectLockRetainUntilDate }
+    let legalHold = object.ObjectLockLegalHoldStatus
+    if (object.VersionId && object.VersionId !== 'null') {
+      // GET can omit lock headers when the caller lacks permission. Never mistake that for an unlocked object.
+      const lock = await client.send(new GetObjectLockConfigurationCommand({ Bucket: bucketName })).catch(error => {
+        if (error.name === 'ObjectLockConfigurationNotFoundError' || error.name === 'NoSuchObjectLockConfiguration')
+          return undefined
+        throw error
+      })
+      if (lock?.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled') {
+        const [policy, hold] = await Promise.all([
+          client.send(new GetObjectRetentionCommand(version)),
+          client.send(new GetObjectLegalHoldCommand(version)),
+        ])
+        retention = { Mode: policy.Retention?.Mode, RetainUntilDate: policy.Retention?.RetainUntilDate }
+        legalHold = hold.LegalHold?.Status
+      }
+    }
+    const grants: Pick<PutObjectCommandInput, 'GrantFullControl' | 'GrantRead' | 'GrantReadACP' | 'GrantWriteACP'> = {}
+    // An owner-only ACL is also the response for buckets with ACLs disabled. They reject explicit grants.
+    const ownerOnly =
+      acl.Grants.length === 1 &&
+      acl.Grants[0].Permission === 'FULL_CONTROL' &&
+      acl.Grants[0].Grantee?.ID === acl.Owner.ID
+    if (!ownerOnly) {
+      for (const { Permission, Grantee } of acl.Grants) {
+        if (!Permission || Permission === 'WRITE') return false
+        const field = (
+          {
+            FULL_CONTROL: 'GrantFullControl',
+            READ: 'GrantRead',
+            READ_ACP: 'GrantReadACP',
+            WRITE_ACP: 'GrantWriteACP',
+          } as const
+        )[Permission]
+        const grantee = Grantee?.ID ? 'id="' + Grantee.ID + '"' : Grantee?.URI ? 'uri="' + Grantee.URI + '"' : undefined
+        if (!field || !grantee) return false
+        grants[field] = grants[field] ? grants[field] + ',' + grantee : grantee
+      }
+    }
+    const write = new PutObjectCommand({
+      ...target,
+      ...grants,
+      IfMatch: object.ETag,
+      Body: Buffer.from(content),
+      ContentType: object.ContentType,
+      CacheControl: object.CacheControl,
+      ContentDisposition: object.ContentDisposition,
+      ContentLanguage: object.ContentLanguage,
+      ContentEncoding: object.ContentEncoding,
+      Expires: expires,
+      ChecksumAlgorithm: checksum,
+      Metadata: object.Metadata,
+      StorageClass: object.StorageClass,
+      WebsiteRedirectLocation: object.WebsiteRedirectLocation,
+      ServerSideEncryption: object.ServerSideEncryption,
+      ObjectLockMode: retention.Mode,
+      ObjectLockRetainUntilDate: retention.RetainUntilDate,
+      ObjectLockLegalHoldStatus: legalHold,
+      Tagging: encodeTags(tags.TagSet),
+    })
+    // SDK configuration and environment variables can also override an otherwise default endpoint.
+    write.middlewareStack.add(
+      next => async args => {
+        if (!isAwsS3Host((args.request as { hostname: string }).hostname))
+          throw new Error('Unverified conditional-write endpoint')
+        return next(args)
+      },
+      { step: 'build', name: 'verifyTextWriteEndpoint' },
+    )
+    const response = await client.send(write)
+    return response.$metadata.httpStatusCode === 200
   }
 
   /**

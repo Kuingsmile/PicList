@@ -11,6 +11,7 @@ import { encodeObjectPath, formatError } from '~/manage/utils/common'
 import { scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
 import { scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { isEditDirectory } from '~/utils/editExistingFile'
 import { isImage } from '~/utils/filesystem'
 import SSHClient from '~/utils/sshClient'
 
@@ -223,8 +224,9 @@ class SftpApi {
         if (!Number.isFinite(attrs.mode) || !type) throw new Error('SFTP entry is missing its file type')
         if (type !== constants.S_IFDIR && type !== constants.S_IFREG) continue
         if (!hasListingStats(attrs)) throw new Error('SFTP entry is missing listing metadata')
-        if (type === constants.S_IFDIR && recursive) directories.push(filePath)
-        else yield this.formatEntry({ ...entry, attrs }, directory)
+        if (type === constants.S_IFDIR && recursive) {
+          if (!isEditDirectory(entry.filename)) directories.push(filePath)
+        } else yield this.formatEntry({ ...entry, attrs }, directory)
       }
     }
   }

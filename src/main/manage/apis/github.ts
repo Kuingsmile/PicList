@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import fs from 'fs-extra'
 import got from 'got'
 
+import type { BucketTextWrite } from '#/bucketText'
 import { ResourceCache } from '#/utils/resourceCache'
 import { trimPath } from '#/utils/url'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
@@ -432,6 +434,63 @@ class GithubApi {
       getOptions('PUT', this.commonHeaders, undefined, 'json', JSON.stringify(body), undefined, this.agents),
     )
     return res.statusCode === 201
+  }
+
+  async saveBucketText({ key, bucketName, githubBranch, sha, content, original }: BucketTextWrite): Promise<boolean> {
+    if (!sha || !githubBranch) return false
+    const bytes = Buffer.from(original)
+    if (
+      createHash('sha1')
+        .update('blob ' + bytes.length + '\0')
+        .update(bytes)
+        .digest('hex') !== sha
+    )
+      return false
+    const repo = this.repositoryUrl(bucketName)
+    const request = async <T>(method: 'GET' | 'POST' | 'PATCH', route: string, json?: object) =>
+      got(repo + route, {
+        method,
+        headers: this.commonHeaders,
+        agent: this.agents,
+        json,
+        timeout: { request: 30000 },
+        retry: { limit: 0 },
+      }).json<T>()
+    const branch = await request<{ commit: { sha: string; commit: { tree: { sha: string } } } }>(
+      'GET',
+      '/branches/' + encodeURIComponent(githubBranch),
+    )
+    const tip = branch.commit.sha
+    const root = branch.commit.commit.tree.sha
+    interface TreeEntry {
+      path: string
+      type: string
+      mode: string
+      sha: string
+    }
+    let treeSha = root
+    let entry: TreeEntry | undefined
+    const parts = key.split('/')
+    for (const [i, part] of parts.entries()) {
+      const tree = await request<{ tree: TreeEntry[] }>('GET', '/git/trees/' + treeSha)
+      entry = tree.tree.find(item => item.path === part)
+      if (!entry || (i < parts.length - 1 && entry.type !== 'tree')) return false
+      treeSha = entry.sha
+    }
+    if (entry?.sha !== sha || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)) return false
+    const updated = await request<{ sha: string }>('POST', '/git/trees', {
+      base_tree: root,
+      tree: [{ path: key, mode: entry.mode, type: 'blob', content }],
+    })
+    const commit = await request<{ sha: string }>('POST', '/git/commits', {
+      message: 'Edited ' + key + ' with PicList',
+      tree: updated.sha,
+      parents: [tip],
+    })
+    // A concurrent commit makes this fast-forward fail. No other branch or tree entry is replaced.
+    await request('PATCH', '/git/refs/heads/' + encodeObjectPath(githubBranch), { sha: commit.sha, force: false })
+    this.contentRevision++
+    return true
   }
 
   /**
