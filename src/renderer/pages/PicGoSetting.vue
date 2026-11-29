@@ -20,11 +20,19 @@
 
       <!-- Tab Navigation -->
       <div
-        class="flex w-full items-center justify-between gap-4 rounded-2xl border border-border-secondary px-6 py-2 shadow-md max-md:items-stretch max-md:p-5"
+        role="tablist"
+        :aria-label="t('pages.settings.title')"
+        class="flex w-full shrink-0 items-center justify-between gap-4 overflow-x-auto rounded-2xl border border-border-secondary px-6 py-2 shadow-md max-md:items-stretch max-md:p-5"
+        @keydown="moveHorizontalFocus($event, '[role=tab]')?.click()"
       >
         <CustomButton
           v-for="tab in tabs"
+          :id="`settings-tab-${tab.id}`"
           :key="tab.id"
+          role="tab"
+          :aria-selected="selectedTab.id === tab.id"
+          :aria-controls="`settings-panel-${tab.id}`"
+          :tabindex="selectedTab.id === tab.id ? 0 : -1"
           :text="tab.label"
           :icon="tab.icon"
           :active="selectedTab.id === tab.id"
@@ -36,12 +44,19 @@
 
       <!-- Settings Content -->
       <div
+        v-for="tab in tabDefinitions"
+        v-show="tab.id === selectedTab.id"
+        :id="`settings-panel-${tab.id}`"
+        :key="tab.id"
+        role="tabpanel"
+        :aria-labelledby="`settings-tab-${tab.id}`"
+        tabindex="0"
         :inert="!ready"
         :aria-busy="!ready"
         class="relative flex h-full w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border-secondary p-1 shadow-md"
       >
         <KeepAlive>
-          <component :is="selectedTab.component" />
+          <component :is="tab.component" v-if="tab.id === selectedTab.id" />
         </KeepAlive>
       </div>
     </div>
@@ -60,6 +75,7 @@ import { useSettingsState } from '@/composables/settings/useSettingsState'
 import { getConfig } from '@/services/configService'
 import { rendererIpc } from '@/services/rendererIpc'
 import { configPaths } from '@/utils/configPaths'
+import { moveHorizontalFocus } from '@/utils/keyboardNavigation'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
 

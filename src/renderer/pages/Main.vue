@@ -8,11 +8,9 @@
     <Navigation />
     <main class="relative z-1 no-scrollbar h-full flex-1 overflow-scroll bg-bg-secondary">
       <router-view v-slot="{ Component, route }">
-        <transition name="page" mode="out-in">
-          <keep-alive :include="keepAlivePages">
-            <component :is="Component" :key="route.path" />
-          </keep-alive>
-        </transition>
+        <keep-alive :include="keepAlivePages">
+          <component :is="Component" :key="route.path" />
+        </keep-alive>
       </router-view>
     </main>
   </div>

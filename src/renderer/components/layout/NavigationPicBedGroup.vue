@@ -99,7 +99,7 @@
           spellcheck="false"
           :aria-label="t('navigation.filterPicBeds')"
           :placeholder="t('navigation.filterPicBeds')"
-          class="h-7 w-full min-w-0 rounded-md border border-transparent bg-border-secondary pr-6 pl-6 text-xs text-main transition-colors duration-fast ease-apple placeholder:text-tertiary hover:bg-border focus:border-accent focus:bg-bg-tertiary focus:outline-none"
+          class="h-7 w-full min-w-0 rounded-md border border-transparent bg-border-secondary pr-6 pl-6 text-xs text-main transition-colors duration-fast ease-apple placeholder:text-tertiary hover:bg-border focus:border-accent focus:bg-bg-tertiary focus-visible:focus-ring"
           @keydown.esc.stop="filter = ''"
         />
         <button

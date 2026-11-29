@@ -49,9 +49,7 @@ export function useDropdown({ minWidth = 160, maxHeight = 200 } = {}) {
     if (!dropDownOpen.value) return
     updatePosition()
     const options = items()
-    const selected = options.find(
-      item => item.getAttribute('aria-selected') === 'true' || (item instanceof HTMLInputElement && item.checked),
-    )
+    const selected = options.find(item => item.matches('[aria-selected="true"], [aria-checked="true"], input:checked'))
     const target = position === 'last' ? options.at(-1) : position === 'first' ? options[0] : selected || options[0]
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest' })

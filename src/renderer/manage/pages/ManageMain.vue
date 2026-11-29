@@ -555,7 +555,8 @@ function openPicBedUrl() {
     typeof consoleUrl === 'function'
       ? consoleUrl({
           endpoint: currentPagePicBedConfig.value.endpoint,
-          localManualUrl: picBedManualUrlList[locale.value === II18nLanguage.EN ? 'en' : 'zh_cn'].local,
+          language: locale.value,
+          manualUrl: picBedManualUrlList[locale.value === II18nLanguage.EN ? 'en' : 'zh_cn'][currentPicBedName.value],
         })
       : consoleUrl
   if (url) rendererIpc.sendRPC(IRPCActionType.OPEN_URL, url)

@@ -16,7 +16,7 @@
       ref="triggerRef"
       type="button"
       :disabled="disabled || getOptions().length === 0"
-      :aria-labelledby="labelId"
+      :aria-labelledby="`${labelId} ${selectId}-value`"
       aria-haspopup="listbox"
       :aria-expanded="dropDownOpen"
       :aria-controls="dropDownOpen ? optionsId : undefined"
@@ -27,7 +27,9 @@
       @keydown="handleTriggerKeydown"
     >
       <component :is="customFrontIcon || SortAscIcon" v-if="fronticon" :size="14" aria-hidden="true" />
-      <span class="text-center text-[0.8rem] font-semibold text-secondary">{{ getSelectedLabel() }}</span>
+      <span :id="`${selectId}-value`" class="text-center text-[0.8rem] font-semibold text-secondary">{{
+        getSelectedLabel()
+      }}</span>
       <ChevronDownIcon :size="14" aria-hidden="true" />
     </button>
     <Teleport v-if="dropDownOpen" :to="teleportTarget">

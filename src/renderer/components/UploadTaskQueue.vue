@@ -149,7 +149,7 @@
               @change="updateSettings('intervalS')"
             >
               <template #input-extra>
-                <span class="queue-input-unit" aria-hidden="true">s</span>
+                <span class="queue-input-unit" aria-hidden="true">{{ t('pages.upload.taskQueue.secondUnit') }}</span>
               </template>
             </CustomInput>
           </SettingCard>
@@ -201,7 +201,9 @@
               ></span
             >
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary tabular-nums">
-              <span v-if="showSpeed">{{ formatSize(stats.avgSpeed) }}/s</span>
+              <span v-if="showSpeed">{{
+                t('pages.upload.taskQueue.perSecond', { size: formatSize(stats.avgSpeed) })
+              }}</span>
               <span v-if="stats.estimatedTimeMs > 0">{{
                 t('pages.upload.taskQueue.timeRemaining', { time: formatTime(stats.estimatedTimeMs) })
               }}</span>
@@ -311,9 +313,9 @@
                     }}
                   </span>
                   <span v-if="task.fileSize > 0">{{ formatSize(task.fileSize) }}</span>
-                  <span v-if="task.status === 'uploading' && task.uploadSpeed"
-                    >{{ formatSize(task.uploadSpeed) }}/s</span
-                  >
+                  <span v-if="task.status === 'uploading' && task.uploadSpeed">{{
+                    t('pages.upload.taskQueue.perSecond', { size: formatSize(task.uploadSpeed) })
+                  }}</span>
                   <span v-if="task.retryCount > 0">{{
                     t('pages.upload.taskQueue.retryCount', { count: task.retryCount })
                   }}</span>
@@ -601,10 +603,10 @@ function formatSize(bytes: number): string {
 
 function formatTime(ms: number): string {
   const seconds = Math.max(1, Math.ceil(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
+  if (seconds < 60) return t('pages.upload.taskQueue.seconds', { seconds })
   const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  if (minutes < 60) return t('pages.upload.taskQueue.minutesSeconds', { minutes, seconds: seconds % 60 })
+  return t('pages.upload.taskQueue.hoursMinutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
 }
 </script>
 

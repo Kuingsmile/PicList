@@ -1,4 +1,4 @@
-import { AliyunAreaCodeName, QiniuAreaCodeName, TencentAreaCodeName } from './bucketConfigCons'
+import { getRegionNames } from './bucketConfigCons'
 
 export function getNewBucketConfig(t: (key: string) => string): IStringKeyMap {
   return {
@@ -40,7 +40,7 @@ export function getNewBucketConfig(t: (key: string) => string): IStringKeyMap {
           paraType: 'string',
           component: 'select',
           default: 'ap-nanjing',
-          options: TencentAreaCodeName,
+          options: getRegionNames('tcyun', t),
         },
         acl: {
           required: true,
@@ -95,7 +95,7 @@ export function getNewBucketConfig(t: (key: string) => string): IStringKeyMap {
           paraType: 'string',
           component: 'select',
           default: 'oss-cn-hangzhou',
-          options: AliyunAreaCodeName,
+          options: getRegionNames('aliyun', t),
         },
         acl: {
           required: true,
@@ -150,7 +150,7 @@ export function getNewBucketConfig(t: (key: string) => string): IStringKeyMap {
           paraType: 'string',
           component: 'select',
           default: 'z0',
-          options: QiniuAreaCodeName,
+          options: getRegionNames('qiniu', t),
         },
         acl: {
           required: true,

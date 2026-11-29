@@ -62,7 +62,7 @@
               :aria-label="t('pages.upload.picbedPicker.search')"
               :placeholder="t('pages.upload.picbedPicker.search')"
               :disabled="switching"
-              class="h-9 w-full rounded-xl border border-border bg-bg-secondary/80 pr-8 pl-9 text-sm text-main transition-colors duration-fast placeholder:text-tertiary focus:border-accent focus:bg-bg-tertiary focus:outline-none disabled:opacity-60"
+              class="h-9 w-full rounded-xl border border-border bg-bg-secondary/80 pr-8 pl-9 text-sm text-main transition-colors duration-fast placeholder:text-tertiary focus:border-accent focus:bg-bg-tertiary focus-visible:focus-ring disabled:opacity-60"
               @keydown.down="move(1, $event)"
               @keydown.up="move(-1, $event)"
               @keydown.right="handleRightKey($event)"

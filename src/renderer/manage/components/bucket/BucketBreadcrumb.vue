@@ -46,7 +46,7 @@
               role="menuitem"
               data-dropdown-item
               tabindex="-1"
-              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus:outline-none"
+              class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus-visible:focus-ring"
               :title="segment.name"
               @click="navigateHidden(segment.index)"
             >

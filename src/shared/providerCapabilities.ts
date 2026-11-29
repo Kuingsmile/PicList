@@ -1,5 +1,6 @@
 interface ConsoleContext {
-  localManualUrl: string
+  manualUrl: string
+  language: string
   endpoint?: string
 }
 
@@ -66,7 +67,7 @@ export const PROVIDER_CAPABILITIES = {
     canEditText: true,
     domainMode: 'manual',
     thumbnailStrategy: 's3',
-    consoleUrl: 'https://aws.amazon.com/cn/s3/',
+    consoleUrl: ({ language }) => (language === 'en' ? 'https://aws.amazon.com/s3/' : 'https://aws.amazon.com/cn/s3/'),
   },
   github: {
     ...defaults,
@@ -105,15 +106,15 @@ export const PROVIDER_CAPABILITIES = {
     retryUrl: 'source',
     consoleUrl: 'https://imgur.com',
   },
-  local: { ...filesystem, thumbnailStrategy: 'local', consoleUrl: ({ localManualUrl }) => localManualUrl },
+  local: { ...filesystem, thumbnailStrategy: 'local', consoleUrl: ({ manualUrl }) => manualUrl },
   sftp: { ...filesystem, consoleUrl: 'https://github.com/imba97/picgo-plugin-sftp-uploader' },
   webdavplist: {
     ...filesystem,
     canEditText: true,
     supportsPresignedUrl: true,
     thumbnailStrategy: 'webdav',
-    consoleUrl: ({ endpoint }) => {
-      if (!endpoint) return 'https://baike.baidu.com/item/WebDAV/4610909'
+    consoleUrl: ({ endpoint, manualUrl }) => {
+      if (!endpoint) return manualUrl
       try {
         return new URL(endpoint).origin
       } catch {

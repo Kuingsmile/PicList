@@ -33,7 +33,7 @@
           :id="controlId('processing-skip-ext')"
           ref="input"
           v-model="draft"
-          class="min-w-32 flex-1 border-none bg-transparent px-1 py-0.5 font-mono text-sm text-main outline-none placeholder:font-sans placeholder:text-tertiary"
+          class="min-w-32 flex-1 border-none bg-transparent px-1 py-0.5 font-mono text-sm text-main placeholder:font-sans placeholder:text-tertiary focus-visible:focus-ring"
           spellcheck="false"
           autocomplete="off"
           :placeholder="t('pages.imageProcess.studio.addExtension')"

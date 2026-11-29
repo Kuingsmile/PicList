@@ -1,7 +1,7 @@
 <template>
   <div
     id="mini-page"
-    class="group box-border h-screen w-screen overflow-hidden rounded-full border-2 border-white/90 bg-accent/50 outline-none select-none [.is-square]:rounded-none"
+    class="group box-border h-screen w-screen overflow-hidden rounded-full border-2 border-white/90 bg-accent/50 select-none focus-visible:focus-ring focus-visible:-outline-offset-4 [.is-square]:rounded-none"
     :class="[{ 'is-square': osGlobal === 'linux' }, isMoving ? 'cursor-grabbing' : 'cursor-pointer']"
     tabindex="0"
     role="button"

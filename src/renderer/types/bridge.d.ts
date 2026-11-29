@@ -15,6 +15,7 @@ declare global {
   export interface Window {
     electron: {
       platform: string
+      setUiScale: (percent: number) => void
       setVisualZoomLevelLimits: (min: number, max: number) => void
       triggerRPC: <T>(action: string, ...args: any[]) => Promise<T | undefined>
       invokeRPC: import('../../shared/rpc').InvokeRPC

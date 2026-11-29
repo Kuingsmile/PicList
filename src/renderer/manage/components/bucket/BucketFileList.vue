@@ -610,7 +610,7 @@ const copyMenuClass =
   'flex max-h-[260px] min-w-[150px] flex-col overflow-auto rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg'
 
 const copyMenuItemClass =
-  'cursor-pointer rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus:outline-none'
+  'cursor-pointer rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus-visible:focus-ring'
 
 /** Cards show the day only; the tooltip and the table carry the full timestamp. */
 function cardDate(item: BucketFile) {

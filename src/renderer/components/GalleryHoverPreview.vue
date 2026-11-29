@@ -115,5 +115,5 @@ useEventListener(window, 'keydown', event => {
 onDeactivated(hide)
 onBeforeUnmount(hide)
 
-defineExpose({ show, hide, scheduleHide })
+defineExpose({ show, hide, scheduleHide, visible })
 </script>

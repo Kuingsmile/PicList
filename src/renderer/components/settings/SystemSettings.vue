@@ -11,6 +11,16 @@
           :icon="Globe"
         />
       </SettingCard>
+      <SettingCard>
+        <SingleSelect
+          v-model="uiScale"
+          :fronticon="false"
+          :tight="false"
+          :select-list="uiScaleOptions"
+          :title="t('pages.settings.system.uiFontScale')"
+          :icon="Scaling"
+        />
+      </SettingCard>
 
       <SettingCard>
         <SingleSelect
@@ -312,6 +322,7 @@ import SingleSelect from '@/components/common/SingleSelect.vue'
 import { useSettingsContext } from '@/composables/settings/useSettingsContext'
 import { osGlobal } from '@/composables/useGlobal'
 import useMessage from '@/composables/useMessage'
+import { uiScale, uiScaleOptions } from '@/composables/useUiScale'
 import { SHORTKEY_PAGE } from '@/router/config'
 import { rendererIpc } from '@/services/rendererIpc'
 import { ITrayClickAction } from '#/constants/app'

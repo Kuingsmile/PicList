@@ -11,6 +11,9 @@ void bootstrapTheme()
 
 try {
   contextBridge.exposeInMainWorld('electron', {
+    setUiScale: (percent: number) => {
+      if (Number.isFinite(percent) && percent >= 90 && percent <= 125) webFrame.setZoomFactor(percent / 100)
+    },
     setVisualZoomLevelLimits: (min: number, max: number) => {
       webFrame.setVisualZoomLevelLimits(min, max)
     },

@@ -437,7 +437,9 @@
             :grid-breakpoints="effectiveGridBreakpoints"
             key-field="key"
             :label="t('pages.gallery.title')"
-            :preview-id="hoverPreviewId"
+            :preview-id="
+              item => (hoverPreviewRef?.visible && hoverPreviewItem?.key === item.key ? hoverPreviewId : undefined)
+            "
             :resolve-item="resolveGalleryItem"
             :is-selected="item => !!choosedList[item.id || '']"
             :sort-field="currentSortField"

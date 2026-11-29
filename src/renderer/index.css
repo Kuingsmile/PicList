@@ -67,14 +67,21 @@
     --z-guide: 600;
     --z-toast: 700;
     --z-tooltip: 800;
+    --font-cjk: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'PingFang TC', 'Microsoft JhengHei',
+      'Noto Sans CJK TC';
 
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', var(--font-cjk), sans-serif;
     font-size: 14px;
     font-weight: 400;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizelegibility;
+  }
+
+  :root:lang(zh-TW) {
+    --font-cjk: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', 'PingFang SC', 'Microsoft YaHei',
+      'Noto Sans CJK SC';
   }
 
   :root,
@@ -100,6 +107,7 @@
     --color-warning: #805000;
     --color-danger: #ae2924;
     --color-error: #cb2431;
+    --surface-edge: 0 0 transparent;
     --shadow-sm: 0 1px 3px rgb(0 0 0 / 4%), 0 1px 2px rgb(0 0 0 / 6%);
     --shadow-md: 0 4px 6px rgb(0 0 0 / 5%), 0 2px 4px rgb(0 0 0 / 6%);
     --shadow-lg: 0 10px 15px rgb(0 0 0 / 8%), 0 4px 6px rgb(0 0 0 / 5%);
@@ -127,10 +135,11 @@
     --color-warning: #f1930f;
     --color-danger: #ff8982;
     --color-error: #ff9198;
-    --shadow-sm: 0 1px 3px rgb(0 0 0 / 4%), 0 1px 2px rgb(0 0 0 / 6%);
-    --shadow-md: 0 4px 6px rgb(0 0 0 / 5%), 0 2px 4px rgb(0 0 0 / 6%);
-    --shadow-lg: 0 10px 15px rgb(0 0 0 / 8%), 0 4px 6px rgb(0 0 0 / 5%);
-    --shadow-xl: 0 20px 25px rgb(0 0 0 / 10%), 0 10px 10px rgb(0 0 0 / 4%);
+    --surface-edge: 0 1px 5px rgb(0 0 0 / 40%), 0 0 0 1px rgb(255 255 255 / 6%);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / 32%);
+    --shadow-md: 0 3px 8px rgb(0 0 0 / 40%);
+    --shadow-lg: 0 8px 20px rgb(0 0 0 / 48%);
+    --shadow-xl: 0 16px 36px rgb(0 0 0 / 56%);
   }
 
   :root.custom-background {
@@ -213,4 +222,19 @@
       opacity: 1;
     }
   }
+}
+
+/* Vue adds these classes while the plugin notice and provider menu enter or leave. */
+.notice-enter-active,
+.notice-leave-active,
+.dropdown-enter-active,
+.dropdown-leave-active {
+  transition: opacity var(--transition-duration-fast) var(--ease-apple);
+}
+
+.notice-enter-from,
+.notice-leave-to,
+.dropdown-enter-from,
+.dropdown-leave-to {
+  opacity: 0;
 }

@@ -115,8 +115,9 @@ export const vTooltip: ObjectDirective<HTMLElement, TooltipValue> = {
       binding.hovered = false
       if (!binding.focused) scheduleTooltipHide(anchor)
     }
-    const focus = () => {
-      binding.focused = true
+    const focus = (event: FocusEvent) => {
+      binding.focused = event.target instanceof Element && event.target.matches(':focus-visible')
+      if (!binding.focused) return
       if (canShow(anchor, binding)) showTooltip(anchor, binding.options, 0)
     }
     const blur = (event: FocusEvent) => {

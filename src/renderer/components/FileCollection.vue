@@ -4,6 +4,7 @@
     class="flex min-h-0 w-full min-w-0 flex-1 flex-col text-main"
     :style="{ '--file-row-height': `${rowHeight}px` }"
   >
+    <p v-if="viewMode === 'table'" :id="helpId" class="sr-only">{{ t('common.fileTable.keyboardHelp') }}</p>
     <VirtualScroller
       ref="scrollerRef"
       class="flex-1"
@@ -118,7 +119,7 @@
                 type="button"
                 class="flex h-[calc(var(--file-row-height)-2px)] w-full min-w-0 cursor-pointer items-center gap-[8px] border-0 bg-transparent p-0 text-left text-inherit focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid"
                 :tabindex="keyOf(item) === focusKey ? 0 : -1"
-                :aria-describedby="previewId"
+                :aria-describedby="previewId?.(item)"
                 @focus="emit('preview', item, $event.currentTarget as Element)"
                 @blur="emit('previewEnd')"
                 @click.stop="
@@ -199,7 +200,7 @@ const {
   sortAscending,
   label,
   actionsWidth = 144,
-  previewId = '',
+  previewId = undefined,
   selectRangeOnName = false,
   resolveItem = undefined,
 } = defineProps<{
@@ -216,7 +217,7 @@ const {
   label: string
   actionsWidth?: number
   resolveItem?: (item: T) => T | undefined
-  previewId?: string
+  previewId?: (item: T) => string | undefined
   selectRangeOnName?: boolean
 }>()
 

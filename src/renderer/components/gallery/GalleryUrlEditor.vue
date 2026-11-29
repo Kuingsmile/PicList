@@ -4,7 +4,7 @@
       <input
         v-model="imgInfo.imgUrl"
         type="text"
-        class="box-border w-full rounded-md border border-border bg-bg-secondary p-3 text-sm text-main transition-all duration-fast ease-apple focus:border-accent focus:shadow-md focus:outline-none"
+        class="box-border w-full rounded-md border border-border bg-bg-secondary p-3 text-sm text-main transition-all duration-fast ease-apple focus:border-accent focus:shadow-md focus-visible:focus-ring"
         :aria-label="t('pages.gallery.changeImageUrl')"
       />
     </div>

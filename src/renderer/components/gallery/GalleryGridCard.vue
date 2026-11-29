@@ -1,12 +1,18 @@
 <template>
   <div
+    role="toolbar"
+    :aria-label="item.fileName"
+    :aria-description="t('pages.gallery.cardNavigation')"
     class="group/card relative flex h-full w-full flex-col overflow-hidden rounded-lg border bg-bg-secondary shadow-sm transition-all duration-fast ease-apple hover:shadow-md"
     :class="selected ? 'border-accent ring-2 ring-accent/40' : 'border-border hover:border-accent/60'"
+    @focusin="activeControl = ($event.target as HTMLElement).dataset.cardControl || 'preview'"
+    @keydown="moveHorizontalFocus($event, '[data-card-control]')"
   >
     <div
-      class="relative flex min-h-0 flex-1 cursor-pointer items-center justify-center overflow-hidden bg-bg-tertiary focus-visible:focus-ring"
+      class="relative flex min-h-0 flex-1 cursor-pointer items-center justify-center overflow-hidden bg-bg-tertiary focus-visible:focus-ring focus-visible:-outline-offset-2"
       role="button"
-      tabindex="0"
+      data-card-control="preview"
+      :tabindex="activeControl === 'preview' ? 0 : -1"
       :aria-label="
         hasSelection
           ? t('common.fileTable.selectFile', { name: item.fileName || '' })
@@ -39,11 +45,13 @@
 
     <!-- Selection checkbox -->
     <label
-      class="absolute top-2 left-2 z-1 flex cursor-pointer transition-opacity duration-fast ease-apple group-hover/card:opacity-100 focus-within:opacity-100"
+      class="absolute top-2 left-2 z-1 flex cursor-pointer transition-opacity duration-fast ease-apple group-focus-within/card:opacity-100 group-hover/card:opacity-100"
       :class="hasSelection ? 'opacity-100' : 'opacity-0'"
       @click.stop
     >
       <input
+        data-card-control="checkbox"
+        :tabindex="activeControl === 'checkbox' ? 0 : -1"
         :checked="selected"
         type="checkbox"
         class="peer sr-only"
@@ -64,12 +72,14 @@
 
     <!-- Quick actions -->
     <div
-      class="absolute top-2 right-2 z-1 flex gap-1 opacity-0 transition-opacity duration-fast ease-apple group-hover/card:opacity-100 focus-within:opacity-100"
+      class="absolute top-2 right-2 z-1 flex gap-1 opacity-0 transition-opacity duration-fast ease-apple group-focus-within/card:opacity-100 group-hover/card:opacity-100"
     >
       <button
         v-for="action in cardActions"
         :key="action.key"
         v-tooltip="action.label"
+        :data-card-control="action.key"
+        :tabindex="activeControl === action.key ? 0 : -1"
         type="button"
         :aria-label="action.label"
         class="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded-md bg-bg-secondary/90 text-main shadow-sm backdrop-blur-sm transition-all duration-fast ease-apple focus-visible:focus-ring"
@@ -83,6 +93,8 @@
     <div class="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-t border-border-secondary px-3 py-2">
       <button
         type="button"
+        data-card-control="filename"
+        :tabindex="activeControl === 'filename' ? 0 : -1"
         class="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left focus-visible:focus-ring"
         :aria-label="t('common.fileTable.selectFile', { name: item.fileName || '' })"
         :aria-pressed="selected"
@@ -108,6 +120,8 @@
         </span>
       </button>
       <GalleryItemTags
+        data-card-control="tags"
+        :tabindex="activeControl === 'tags' ? 0 : -1"
         :tags="item.galleryTags"
         :name="item.fileName || ''"
         :class="item.galleryTags.length ? 'basis-full' : 'shrink-0'"
@@ -119,12 +133,13 @@
 
 <script setup lang="ts">
 import { CheckIcon, ClipboardIcon, EditIcon, Maximize2Icon, TrashIcon } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import GalleryItemTags from '@/components/gallery/GalleryItemTags.vue'
 import { fileDate, fileType } from '@/utils/fileCollection'
 import { getGalleryFileIconSource } from '@/utils/galleryPreview'
+import { moveHorizontalFocus } from '@/utils/keyboardNavigation'
 
 const { item, selected, hasSelection, src, loaded, provider } = defineProps<{
   item: IGalleryItem
@@ -145,6 +160,7 @@ const emit = defineEmits<{
   error: []
 }>()
 const { t } = useI18n()
+const activeControl = ref('preview')
 const cardActions = computed(() => [
   { key: 'open', icon: Maximize2Icon, label: t('common.fileTable.open'), run: () => emit('open') },
   { key: 'copy', icon: ClipboardIcon, label: t('pages.gallery.copy'), run: () => emit('copy') },

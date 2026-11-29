@@ -14,7 +14,7 @@
         v-model="inputBoxValue"
         :placeholder="inputBoxOptions.placeholder"
         :aria-label="inputBoxOptions.title || t('pages.inputBox.title')"
-        class="max-h-[20rem] min-h-[6rem] w-full resize-y rounded-sm border border-border bg-bg-tertiary p-4 font-[inherit] text-[0.9375rem] text-main transition-all duration-fast ease-apple outline-none placeholder:text-secondary hover:border-accent focus:border-accent focus:bg-surface"
+        class="max-h-[20rem] min-h-[6rem] w-full resize-y rounded-sm border border-border bg-bg-tertiary p-4 font-[inherit] text-[0.9375rem] text-main transition-all duration-fast ease-apple placeholder:text-secondary hover:border-accent focus:border-accent focus:bg-surface focus-visible:focus-ring"
         rows="4"
         @keydown.ctrl.enter="handleConfirmKey"
         @keydown.meta.enter="handleConfirmKey"
@@ -25,7 +25,7 @@
         v-model="inputBoxValue"
         :placeholder="inputBoxOptions.placeholder"
         :aria-label="inputBoxOptions.title || t('pages.inputBox.title')"
-        class="w-full rounded-sm border border-border bg-bg-tertiary p-4 font-[inherit] text-[0.9375rem] text-main transition-all duration-fast ease-apple outline-none placeholder:text-secondary hover:border-accent focus:border-accent focus:bg-surface"
+        class="w-full rounded-sm border border-border bg-bg-tertiary p-4 font-[inherit] text-[0.9375rem] text-main transition-all duration-fast ease-apple placeholder:text-secondary hover:border-accent focus:border-accent focus:bg-surface focus-visible:focus-ring"
         type="text"
         @keydown.enter="handleConfirmKey"
       />

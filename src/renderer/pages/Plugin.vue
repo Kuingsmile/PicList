@@ -62,10 +62,16 @@
       >
         <div
           class="flex h-[36px] items-center gap-0.5 rounded-lg border border-border-secondary p-0.5"
-          role="group"
+          role="tablist"
           :aria-label="t('pages.plugin.title')"
+          @keydown="moveHorizontalFocus($event, '[role=tab]')?.click()"
         >
           <CustomButton
+            id="plugin-tab-installed"
+            role="tab"
+            aria-controls="plugin-panel-installed"
+            :aria-selected="activeTab === 'installed'"
+            :tabindex="activeTab === 'installed' ? 0 : -1"
             type="tab"
             :icon="PackageIcon"
             :icon-size="14"
@@ -82,6 +88,11 @@
             </span>
           </CustomButton>
           <CustomButton
+            id="plugin-tab-discover"
+            role="tab"
+            aria-controls="plugin-panel-discover"
+            :aria-selected="activeTab === 'discover'"
+            :tabindex="activeTab === 'discover' ? 0 : -1"
             type="tab"
             :icon="CompassIcon"
             :icon-size="14"
@@ -162,154 +173,166 @@
 
       <!-- Content -->
       <section
+        v-for="tab in ['installed', 'discover']"
+        v-show="tab === activeTab"
+        :id="`plugin-panel-${tab}`"
+        :key="tab"
+        role="tabpanel"
+        :aria-labelledby="`plugin-tab-${tab}`"
+        tabindex="0"
         class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-border-secondary shadow-md"
         :aria-busy="contentLoading || undefined"
       >
-        <!-- Discover results bar -->
-        <div
-          v-if="activeTab === 'discover' && !discoverFailed"
-          class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-secondary px-4 py-2"
-        >
+        <template v-if="tab === activeTab">
+          <!-- Discover results bar -->
           <div
-            class="flex min-w-0 flex-1 items-center gap-2 text-xs whitespace-nowrap text-secondary tabular-nums"
-            aria-live="polite"
-          >
-            <LoaderCircle
-              v-if="discoverLoading"
-              :size="13"
-              class="animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            {{ statusLine }}
-          </div>
-          <div
-            class="flex h-[32px] items-center gap-0.5 rounded-lg border border-border-secondary p-0.5"
-            role="group"
-            :aria-label="t('pages.plugin.discoverFilters')"
-          >
-            <CustomButton
-              type="tab"
-              :icon="AppWindowIcon"
-              :icon-size="14"
-              :active="guiOnly"
-              :text="t('pages.plugin.guiOnly')"
-              class="h-full px-2.5! py-0!"
-              @click="guiOnly = !guiOnly"
-            />
-            <CustomButton
-              type="tab"
-              :icon="EyeOffIcon"
-              :icon-size="14"
-              :active="hideInstalled"
-              :text="t('pages.plugin.hideInstalled')"
-              class="h-full px-2.5! py-0!"
-              @click="hideInstalled = !hideInstalled"
-            />
-          </div>
-          <div class="flex items-center gap-2">
-            <SingleSelect
-              v-model="discoverSort"
-              class="h-[32px] min-w-[150px]"
-              :title="t('pages.plugin.sortBy')"
-              :custom-front-icon="ArrowDownUpIcon"
-              :select-list="sortOptions"
-            />
-          </div>
-        </div>
-
-        <div class="no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto p-4">
-          <!-- Status line -->
-          <div
-            v-if="activeTab === 'installed' && statusLine"
-            class="mb-3 flex items-center gap-2 text-xs text-secondary tabular-nums"
-            aria-live="polite"
-          >
-            <LoaderCircle
-              v-if="contentLoading"
-              :size="13"
-              class="animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            {{ statusLine }}
-          </div>
-
-          <!-- Skeleton -->
-          <div
-            v-if="showSkeleton"
-            class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
-            aria-hidden="true"
+            v-if="activeTab === 'discover' && !discoverFailed"
+            class="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-secondary px-4 py-2"
           >
             <div
-              v-for="n in 6"
-              :key="n"
-              class="flex h-[168px] animate-pulse flex-col gap-3 rounded-lg border border-border bg-bg-secondary p-4 motion-reduce:animate-none"
+              class="flex min-w-0 flex-1 items-center gap-2 text-xs whitespace-nowrap text-secondary tabular-nums"
+              aria-live="polite"
             >
-              <div class="flex items-center gap-3">
-                <div class="h-[40px] w-[40px] rounded-lg bg-bg-tertiary" />
-                <div class="flex flex-1 flex-col gap-2">
-                  <div class="h-3 w-1/2 rounded bg-bg-tertiary" />
-                  <div class="h-2.5 w-1/3 rounded bg-bg-tertiary" />
-                </div>
-              </div>
-              <div class="h-2.5 w-full rounded bg-bg-tertiary" />
-              <div class="h-2.5 w-4/5 rounded bg-bg-tertiary" />
+              <LoaderCircle
+                v-if="discoverLoading"
+                :size="13"
+                class="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {{ statusLine }}
+            </div>
+            <div
+              class="flex h-[32px] items-center gap-0.5 rounded-lg border border-border-secondary p-0.5"
+              role="group"
+              :aria-label="t('pages.plugin.discoverFilters')"
+            >
+              <CustomButton
+                type="tab"
+                :icon="AppWindowIcon"
+                :icon-size="14"
+                :active="guiOnly"
+                :text="t('pages.plugin.guiOnly')"
+                class="h-full px-2.5! py-0!"
+                @click="guiOnly = !guiOnly"
+              />
+              <CustomButton
+                type="tab"
+                :icon="EyeOffIcon"
+                :icon-size="14"
+                :active="hideInstalled"
+                :text="t('pages.plugin.hideInstalled')"
+                class="h-full px-2.5! py-0!"
+                @click="hideInstalled = !hideInstalled"
+              />
+            </div>
+            <div class="flex items-center gap-2">
+              <SingleSelect
+                v-model="discoverSort"
+                class="h-[32px] min-w-[150px]"
+                :title="t('pages.plugin.sortBy')"
+                :custom-front-icon="ArrowDownUpIcon"
+                :select-list="sortOptions"
+              />
             </div>
           </div>
 
-          <!-- Error -->
-          <div
-            v-else-if="activeTab === 'discover' && discoverFailed"
-            class="m-auto flex max-w-[420px] flex-col items-center gap-3 py-10 text-center"
-          >
-            <CloudOffIcon class="text-secondary" :size="40" aria-hidden="true" />
-            <h2 class="m-0 text-base font-semibold text-main">{{ t('pages.plugin.loadFailed') }}</h2>
-            <p class="m-0 text-sm text-secondary">{{ t('pages.plugin.loadFailedHint') }}</p>
-            <CustomButton :icon="RotateCwIcon" :text="t('pages.plugin.retry')" @click="retryDiscover" />
+          <div class="no-scrollbar flex min-h-0 flex-1 flex-col overflow-auto p-4">
+            <!-- Status line -->
+            <div
+              v-if="activeTab === 'installed' && statusLine"
+              class="mb-3 flex items-center gap-2 text-xs text-secondary tabular-nums"
+              aria-live="polite"
+            >
+              <LoaderCircle
+                v-if="contentLoading"
+                :size="13"
+                class="animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {{ statusLine }}
+            </div>
+
+            <!-- Skeleton -->
+            <div
+              v-if="showSkeleton"
+              class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
+              aria-hidden="true"
+            >
+              <div
+                v-for="n in 6"
+                :key="n"
+                class="flex h-[168px] animate-pulse flex-col gap-3 rounded-lg border border-border bg-bg-secondary p-4 motion-reduce:animate-none"
+              >
+                <div class="flex items-center gap-3">
+                  <div class="h-[40px] w-[40px] rounded-lg bg-bg-tertiary" />
+                  <div class="flex flex-1 flex-col gap-2">
+                    <div class="h-3 w-1/2 rounded bg-bg-tertiary" />
+                    <div class="h-2.5 w-1/3 rounded bg-bg-tertiary" />
+                  </div>
+                </div>
+                <div class="h-2.5 w-full rounded bg-bg-tertiary" />
+                <div class="h-2.5 w-4/5 rounded bg-bg-tertiary" />
+              </div>
+            </div>
+
+            <!-- Error -->
+            <div
+              v-else-if="activeTab === 'discover' && discoverFailed"
+              class="m-auto flex max-w-[420px] flex-col items-center gap-3 py-10 text-center"
+            >
+              <CloudOffIcon class="text-secondary" :size="40" aria-hidden="true" />
+              <h2 class="m-0 text-base font-semibold text-main">{{ t('pages.plugin.loadFailed') }}</h2>
+              <p class="m-0 text-sm text-secondary">{{ t('pages.plugin.loadFailedHint') }}</p>
+              <CustomButton :icon="RotateCwIcon" :text="t('pages.plugin.retry')" @click="retryDiscover" />
+            </div>
+
+            <!-- Grid -->
+            <div
+              v-else-if="visiblePlugins.length > 0"
+              class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4"
+            >
+              <PluginCard
+                v-for="item in visiblePlugins"
+                :key="item.fullName"
+                :item="item"
+                :install-mode="activeTab === 'discover'"
+                :latest-version="activeTab === 'installed' ? latestVersionMap[item.fullName] : undefined"
+                :updated-at="activeTab === 'installed' ? updateTimeMap[item.fullName] : item.date"
+                @install="installPlugin"
+                @update="updatePlugin"
+                @manage="buildContextMenu"
+              />
+            </div>
+
+            <!-- Empty -->
+            <div v-else class="m-auto flex max-w-[420px] flex-col items-center gap-3 py-10 text-center">
+              <component :is="emptyState.icon" class="text-secondary" :size="40" aria-hidden="true" />
+              <h2 class="m-0 text-base font-semibold text-main">{{ emptyState.title }}</h2>
+              <p class="m-0 text-sm text-secondary">{{ emptyState.description }}</p>
+              <CustomButton
+                v-if="emptyState.action"
+                :icon="emptyState.action.icon"
+                :text="emptyState.action.text"
+                @click="emptyState.action.run"
+              />
+            </div>
           </div>
 
-          <!-- Grid -->
-          <div v-else-if="visiblePlugins.length > 0" class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-            <PluginCard
-              v-for="item in visiblePlugins"
-              :key="item.fullName"
-              :item="item"
-              :install-mode="activeTab === 'discover'"
-              :latest-version="activeTab === 'installed' ? latestVersionMap[item.fullName] : undefined"
-              :updated-at="activeTab === 'installed' ? updateTimeMap[item.fullName] : item.date"
-              @install="installPlugin"
-              @update="updatePlugin"
-              @manage="buildContextMenu"
+          <!-- Install settings -->
+          <footer class="flex shrink-0 flex-wrap items-center gap-2 border-t border-border-secondary px-4 py-1.5">
+            <CustomSwitch
+              v-model="experimentalBundledNpm"
+              small
+              no-border
+              no-hover
+              tighter
+              class="py-1"
+              :title="t('pages.plugin.bundledNpmTitle')"
+              :tips="t('pages.plugin.bundledNpmDescription')"
+              @update:model-value="saveBundledNpmSetting"
             />
-          </div>
-
-          <!-- Empty -->
-          <div v-else class="m-auto flex max-w-[420px] flex-col items-center gap-3 py-10 text-center">
-            <component :is="emptyState.icon" class="text-secondary" :size="40" aria-hidden="true" />
-            <h2 class="m-0 text-base font-semibold text-main">{{ emptyState.title }}</h2>
-            <p class="m-0 text-sm text-secondary">{{ emptyState.description }}</p>
-            <CustomButton
-              v-if="emptyState.action"
-              :icon="emptyState.action.icon"
-              :text="emptyState.action.text"
-              @click="emptyState.action.run"
-            />
-          </div>
-        </div>
-
-        <!-- Install settings -->
-        <footer class="flex shrink-0 flex-wrap items-center gap-2 border-t border-border-secondary px-4 py-1.5">
-          <CustomSwitch
-            v-model="experimentalBundledNpm"
-            small
-            no-border
-            no-hover
-            tighter
-            class="py-1"
-            :title="t('pages.plugin.bundledNpmTitle')"
-            :tips="t('pages.plugin.bundledNpmDescription')"
-            @update:model-value="saveBundledNpmSetting"
-          />
-        </footer>
+          </footer>
+        </template>
       </section>
     </div>
 
@@ -354,6 +377,7 @@ import SingleSelect from '@/components/common/SingleSelect.vue'
 import PluginCard from '@/components/plugins/PluginCard.vue'
 import PluginConfigDialog from '@/components/plugins/PluginConfigDialog.vue'
 import { usePlugins } from '@/composables/plugins/usePlugins'
+import { moveHorizontalFocus } from '@/utils/keyboardNavigation'
 
 defineOptions({ name: 'PluginPage' })
 

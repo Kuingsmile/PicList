@@ -1,14 +1,16 @@
 import './index.css'
 
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 
 import App from '@/App.vue'
+import { uiScale } from '@/composables/useUiScale'
 import { vTooltip } from '@/directives/tooltip'
 import { applyLocale, i18n } from '@/i18n'
 import router from '@/router'
 import { getInitialLocale } from '#/utils/locale'
 
-window.electron.setVisualZoomLevelLimits(1, 1)
+window.electron.setVisualZoomLevelLimits(1, 3)
+watch(uiScale, percent => window.electron.setUiScale(Number(percent)), { immediate: true })
 
 const app = createApp(App)
 app.directive('tooltip', vTooltip)

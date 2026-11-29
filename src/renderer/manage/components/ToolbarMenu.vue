@@ -37,10 +37,9 @@
           type="button"
           :role="option.checked === undefined ? 'menuitem' : 'menuitemradio'"
           :aria-checked="option.checked"
-          :aria-selected="option.checked || undefined"
           data-dropdown-item
           tabindex="-1"
-          class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus:outline-none"
+          class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus-visible:focus-ring"
           :class="{ 'font-semibold text-accent': option.checked }"
           @click="select(option.value)"
         >

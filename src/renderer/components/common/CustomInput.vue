@@ -12,6 +12,7 @@
       <input
         v-bind="omit($attrs, ['class', 'style'])"
         :id="inputId"
+        ref="input"
         v-model="modelValue"
         :type
         :disabled
@@ -41,7 +42,7 @@
 <script setup lang="ts">
 import { EyeClosedIcon, EyeIcon } from '@lucide/vue'
 import { omit } from 'lodash-es'
-import { computed, ref, type StyleValue, useId, watch } from 'vue'
+import { computed, ref, type StyleValue, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
@@ -67,6 +68,8 @@ const [modelValue, modifiers] = defineModel<any>({
 })
 
 const { t } = useI18n()
+const input = useTemplateRef('input')
+defineExpose({ focus: () => input.value?.focus() })
 const generatedId = `input-${useId()}`
 const inputId = computed(() => id || generatedId)
 const passwordVisible = ref(false)

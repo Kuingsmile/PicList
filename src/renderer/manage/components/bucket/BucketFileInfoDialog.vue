@@ -34,7 +34,7 @@
           :key="row.key"
           class="group/row grid grid-cols-[minmax(110px,1fr)_2fr_auto] items-start gap-3 rounded-md px-3 py-2.5 hover:bg-accent/5"
         >
-          <dt class="min-w-0 pt-0.5 font-mono text-xs break-all text-tertiary">{{ row.key }}</dt>
+          <dt class="min-w-0 pt-0.5 text-xs wrap-anywhere text-secondary">{{ row.label }}</dt>
           <dd class="m-0 min-w-0">
             <pre class="m-0 font-mono text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-main">{{
               row.value
@@ -44,7 +44,7 @@
             v-tooltip="t('common.copy')"
             type="button"
             class="flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md text-tertiary opacity-60 transition-all duration-fast ease-apple group-hover/row:opacity-100 hover:bg-accent/15 hover:text-accent focus-visible:opacity-100 focus-visible:focus-ring"
-            :aria-label="`${t('common.copy')}: ${row.key}`"
+            :aria-label="`${t('common.copy')}: ${row.label}`"
             @click="copyToClipboard(row.value)"
           >
             <CopyIcon :size="14" aria-hidden="true" />
@@ -73,12 +73,12 @@ import CustomModal from '@/components/common/CustomModal.vue'
 import { formatFileSize } from '@/manage/utils/filePresentation'
 
 // UI-only state that is not part of the file's metadata.
-const HIDDEN_KEYS = new Set(['checked'])
+const HIDDEN_KEYS = new Set(['checked', 'match'])
 
 const isShowFileInfo = defineModel<boolean>('visible', { required: true })
 const { currentShowedFileInfo } = defineProps<{ currentShowedFileInfo: Record<string, any> }>()
 const emit = defineEmits<{ copy: [text: string] }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const fileExtension = computed(() => {
   const name = String(currentShowedFileInfo.fileName ?? '')
@@ -101,7 +101,10 @@ const facts = computed(() => {
 const rows = computed(() =>
   Object.entries(currentShowedFileInfo)
     .filter(([key]) => !HIDDEN_KEYS.has(key))
-    .map(([key, value]) => ({ key, value: formatFileInfoValue(value) })),
+    .map(([key, value]) => {
+      const labelKey = `pages.manage.bucket.metadata.${key.replaceAll('_', '').toLowerCase()}`
+      return { key, label: te(labelKey) ? t(labelKey) : key, value: formatFileInfoValue(value) }
+    }),
 )
 
 function copyToClipboard(text: string) {

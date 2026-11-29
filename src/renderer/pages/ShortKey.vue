@@ -1,5 +1,11 @@
 <template>
   <div class="flex h-full min-h-0 w-full flex-col gap-4 p-4">
+    <RouterLink
+      :to="{ name: SETTING_PAGE }"
+      class="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-accent hover:underline focus-visible:focus-ring"
+    >
+      <ChevronLeft :size="16" aria-hidden="true" />{{ t('pages.shortKey.backToSettings') }}
+    </RouterLink>
     <div
       class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-secondary p-5 shadow-md"
     >
@@ -28,16 +34,15 @@
     >
       {{ t('pages.shortKey.problems', { count: problemCount }) }}
     </p>
-    <input
+    <CustomInput
       v-model="search"
       type="search"
-      :aria-label="t('pages.shortKey.search')"
+      :title="t('pages.shortKey.search')"
       :placeholder="t('pages.shortKey.search')"
-      class="rounded-lg border border-border bg-bg-secondary px-4 py-2 text-sm text-main"
     />
 
     <div class="min-h-0 flex-1 overflow-auto rounded-2xl border border-border-secondary shadow-md">
-      <table class="w-full text-left text-sm text-main">
+      <table class="w-full text-left text-sm text-main" :aria-busy="loading">
         <thead class="sticky top-0 bg-bg-secondary text-secondary">
           <tr>
             <th class="px-4 py-3">{{ t('pages.shortKey.name') }}</th>
@@ -47,7 +52,14 @@
             <th class="px-4 py-3">{{ t('pages.shortKey.handle') }}</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-border-secondary">
+        <tbody v-if="loading" aria-hidden="true">
+          <tr v-for="row in 4" :key="row">
+            <td v-for="cell in 5" :key="cell" class="px-4 py-4">
+              <div class="h-3 w-4/5 animate-pulse rounded bg-bg-secondary motion-reduce:animate-none" />
+            </td>
+          </tr>
+        </tbody>
+        <tbody v-else class="divide-y divide-border-secondary">
           <tr v-for="item in filteredList" :key="item.id" class="bg-bg-tertiary hover:bg-accent/5">
             <td class="px-4 py-4">
               <p class="font-semibold">{{ item.label || item.name }}</p>
@@ -80,28 +92,25 @@
             <td class="px-4 py-4 text-secondary">{{ sourceName(item.from) }}</td>
             <td class="px-4 py-4">
               <div class="flex flex-wrap gap-2">
-                <button
-                  class="rounded border border-border px-3 py-1.5 text-accent disabled:opacity-40"
+                <CustomButton
+                  type="secondary"
+                  :text="t(item.enable ? 'pages.shortKey.disable' : 'pages.shortKey.enable')"
                   :disabled="busy || (!item.enable && (!item.key || !item.available))"
                   @click="toggleEnable(item)"
-                >
-                  {{ t(item.enable ? 'pages.shortKey.disable' : 'pages.shortKey.enable') }}
-                </button>
-                <button
-                  class="rounded border border-border px-3 py-1.5 text-secondary"
+                />
+                <CustomButton
+                  type="secondary"
+                  :text="t('pages.shortKey.edit')"
                   :disabled="busy"
                   @click="openEditor(item)"
-                >
-                  {{ t('pages.shortKey.edit') }}
-                </button>
-                <button
+                />
+                <CustomButton
                   v-if="item.from === 'custom'"
-                  class="rounded border border-border px-3 py-1.5 text-danger"
+                  type="danger"
+                  :text="t('pages.shortKey.delete')"
                   :disabled="busy"
                   @click="deleteAction(item)"
-                >
-                  {{ t('pages.shortKey.delete') }}
-                </button>
+                />
               </div>
             </td>
           </tr>
@@ -121,51 +130,46 @@
     >
       <div class="space-y-4 p-5">
         <template v-if="isCustom">
-          <label class="block text-sm text-secondary" for="shortcut-name">{{ t('pages.shortKey.actionName') }}</label>
-          <input
+          <CustomInput
             id="shortcut-name"
             v-model="draft.label"
             maxlength="120"
-            class="w-full rounded border border-border bg-bg-secondary p-3 text-main"
+            :title="t('pages.shortKey.actionName')"
+            placeholder=""
           />
-          <label class="block text-sm text-secondary" for="shortcut-action">{{ t('pages.shortKey.actionType') }}</label>
-          <select
-            id="shortcut-action"
+          <SingleSelect
             v-model="actionType"
-            class="w-full rounded border border-border bg-bg-secondary p-3 text-main"
-          >
-            <option value="uploadClipboard">{{ t('pages.shortKey.uploadClipboard') }}</option>
-            <option value="uploadFiles">{{ t('pages.shortKey.uploadFiles') }}</option>
-          </select>
-          <label class="block text-sm text-secondary" for="shortcut-target">{{ t('pages.shortKey.target') }}</label>
-          <select
-            id="shortcut-target"
+            :title="t('pages.shortKey.actionType')"
+            :fronticon="false"
+            :select-list="[
+              { value: 'uploadClipboard', label: t('pages.shortKey.uploadClipboard') },
+              { value: 'uploadFiles', label: t('pages.shortKey.uploadFiles') },
+            ]"
+          />
+          <SingleSelect
             v-model="targetKey"
-            class="w-full rounded border border-border bg-bg-secondary p-3 text-main"
+            :title="t('pages.shortKey.target')"
+            :fronticon="false"
+            :placeholder="t('pages.shortKey.chooseTarget')"
+            :select-list="targetOptions"
           >
-            <option value="" disabled>{{ t('pages.shortKey.chooseTarget') }}</option>
-            <option v-if="targetKey && !selectedTarget" :value="targetKey" disabled>
-              {{ t('pages.shortKey.missingTarget') }}
-            </option>
-            <option v-for="target in targets" :key="targetId(target)" :value="targetId(target)">
-              {{ target.picBedName }} / {{ target.configName }}
-            </option>
-          </select>
+            <template #pre-info>
+              <option v-if="targetKey && !selectedTarget" :value="targetKey" disabled>
+                {{ t('pages.shortKey.missingTarget') }}
+              </option>
+            </template>
+          </SingleSelect>
           <p class="text-xs text-secondary">{{ t('pages.shortKey.targetHint') }}</p>
-          <label class="flex items-center gap-2 text-sm text-main"
-            ><input v-model="draft.enable" type="checkbox" />{{ t('pages.shortKey.enabled') }}</label
-          >
+          <CustomSwitch v-model="draft.enable" small :title="t('pages.shortKey.enabled')" />
         </template>
         <p v-else class="font-semibold text-main">{{ editing?.label || editing?.name }}</p>
 
-        <label for="shortcut-key" class="block text-sm font-semibold text-secondary">{{
-          t('pages.shortKey.keyBinding')
-        }}</label>
-        <input
+        <CustomInput
           id="shortcut-key"
           ref="keyInput"
-          :value="draft.key"
-          class="w-full rounded-md border border-border bg-bg-secondary p-3 text-center font-mono text-sm text-main focus:border-accent focus:outline-none"
+          :model-value="draft.key"
+          :title="t('pages.shortKey.keyBinding')"
+          input-class="text-center font-mono"
           :placeholder="t('pages.shortKey.pressKeys')"
           readonly
           @keydown="keyDetect"
@@ -198,13 +202,17 @@
 </template>
 
 <script lang="ts" setup>
-import { KeyboardIcon } from '@lucide/vue'
+import { ChevronLeft, KeyboardIcon } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CustomButton from '@/components/common/CustomButton.vue'
+import CustomInput from '@/components/common/CustomInput.vue'
 import CustomModal from '@/components/common/CustomModal.vue'
+import CustomSwitch from '@/components/common/CustomSwitch.vue'
+import SingleSelect from '@/components/common/SingleSelect.vue'
 import useConfirm from '@/composables/useConfirm'
+import { SETTING_PAGE } from '@/router/config'
 import { rendererIpc } from '@/services/rendererIpc'
 import { invokeRPC, saveWithFeedback, showRpcError } from '@/services/rpcService'
 import keyBinding from '@/utils/keyBinding'
@@ -226,6 +234,7 @@ const list = ref<ShortcutEntry[]>([])
 const targets = ref<ShortcutTarget[]>([])
 const search = ref('')
 const busy = ref(false)
+const loading = ref(true)
 const modalVisible = ref(false)
 const editing = ref<ShortcutEntry | null>(null)
 const draft = ref<ShortcutConfig>({ name: '', label: '', key: '', enable: true })
@@ -239,6 +248,9 @@ let unsubscribe: (() => void) | undefined
 
 const isCustom = computed(() => !editing.value || editing.value.from === 'custom')
 const selectedTarget = computed(() => targets.value.find(target => targetId(target) === targetKey.value))
+const targetOptions = computed(() =>
+  targets.value.map(target => ({ value: targetId(target), label: `${target.picBedName} / ${target.configName}` })),
+)
 const invalidKey = computed(() => !!draft.value.key && !normalizeShortcut(draft.value.key, window.electron.platform))
 const draftConflicts = computed(() =>
   findShortcutConflicts(
@@ -318,6 +330,7 @@ async function loadShortcuts(retryRegistration = false) {
   } catch (error) {
     showRpcError(error)
   } finally {
+    loading.value = false
     busy.value = false
   }
 }

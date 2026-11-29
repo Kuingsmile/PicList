@@ -20,7 +20,9 @@
     :aria-busy="busy || undefined"
     class="flex h-10 w-full items-center gap-0.5 rounded-lg border border-border-secondary p-1"
     @keydown.left.prevent="moveSelection(-1)"
+    @keydown.up.prevent="moveSelection(-1)"
     @keydown.right.prevent="moveSelection(1)"
+    @keydown.down.prevent="moveSelection(1)"
   >
     <button
       v-for="option in themeOptions"
@@ -119,10 +121,13 @@ function toggleTheme() {
 }
 
 async function moveSelection(step: number) {
+  if (busy.value) return
   const index = (themes.indexOf(currentTheme.value) + step + themes.length) % themes.length
   await setTheme(themes[index])
   // Keep focus on the newly checked radio, as native radio groups do.
-  ;(group.value?.children[index] as HTMLElement | undefined)?.focus()
+  if (group.value?.contains(document.activeElement)) {
+    group.value.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+  }
 }
 
 async function setTheme(nextTheme: (typeof themes)[number]) {

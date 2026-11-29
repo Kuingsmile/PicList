@@ -34,13 +34,14 @@
             v-if="form.configOptions[option].component === 'select'"
             v-model="values[option]"
             :title="form.configOptions[option].description"
-            :key-list="Object.keys(form.configOptions[option].options)"
+            :select-list="
+              Object.keys(form.configOptions[option].options).map(value => ({
+                value,
+                label: form.configOptions[option].options[value],
+              }))
+            "
             :fronticon="false"
-          >
-            <template #item="{ item }">
-              {{ form.configOptions[option].options[item] }}
-            </template>
-          </SingleSelect>
+          />
         </SettingCard>
       </template>
     </div>
