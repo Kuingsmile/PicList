@@ -1,14 +1,13 @@
 name: Build and validate
 
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-validate-${{ github.event.pull_request.number || github.ref }}
+  group: build-validate-${{  github.ref }}
   cancel-in-progress: true
 
 defaults:

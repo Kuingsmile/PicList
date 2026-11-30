@@ -40,8 +40,8 @@ export function useImageProcessingSettings(initialConfigId: () => string, initia
 
   function flushSaves(): Promise<void> {
     if (saving) return saving
-    saving = (async () => {
-      saveState.value = 'saving'
+    if (!pending.size) return Promise.resolve()
+    saving = Promise.resolve().then(async () => {
       while (pending.size) {
         const [key, value] = pending.entries().next().value!
         pending.delete(key)
@@ -53,14 +53,14 @@ export function useImageProcessingSettings(initialConfigId: () => string, initia
         }
         if (!success) {
           if (!pending.has(key)) pending.set(key, value)
-          saveState.value = 'error'
-          return
+          break
         }
       }
-      saveState.value = 'saved'
-    })().finally(() => {
+      // A watcher of either terminal state can immediately enqueue a save or retry.
       saving = undefined
+      saveState.value = pending.size ? 'error' : 'saved'
     })
+    saveState.value = 'saving'
     return saving
   }
 
@@ -102,7 +102,7 @@ export function useImageProcessingSettings(initialConfigId: () => string, initia
   async function initData() {
     const version = ++loadVersion
     // Do not replace an unsaved draft during an external target change.
-    if (saving) await saving
+    while (saving) await saving
     if (pending.size) return
     isInitialized.value = false
     loadFailed.value = false

@@ -15,7 +15,7 @@ import { useSettingsPersistence } from './useSettingsPersistence'
 
 export function useSettingsState() {
   const state = createSettingsState()
-  const { settings, visiblePicBeds, uploadProxy, isPortable, server, advancedRename, syncDraft, picBedG, ready } = state
+  const { settings, uploadProxy, isPortable, server, advancedRename, syncDraft, ready } = state
   const { locale } = useI18n()
   const { startPersistence, ...actions } = useSettingsPersistence(state)
   // Async hydration must finish before autosave watchers are registered.
@@ -40,7 +40,6 @@ export function useSettingsState() {
     const portable = await rendererIpc.triggerRPC<boolean>(IRPCActionType.GET_IS_PORTABLE)
     if (!settingsWatchScope.active) return
     isPortable.value = portable || false
-    visiblePicBeds.value = picBedG.value.filter(item => item.visible).map(item => item.type)
     settings.value.theme = stored.theme || 'default.css'
     try {
       const actualAutoStartStatus = await rendererIpc.triggerRPC<boolean>(IRPCActionType.PICLIST_AUTO_START_STATUS)

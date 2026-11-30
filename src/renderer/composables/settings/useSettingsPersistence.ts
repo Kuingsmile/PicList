@@ -102,7 +102,15 @@ export function useSettingsPersistence(state: SettingsState) {
 
   function startPersistence() {
     for (const key of Object.keys(policies) as (keyof ISettingForm)[]) watchSetting(key)
-    watch(visiblePicBeds, handleShowPicBedListChange)
+    watch(
+      () => picBedG.value.length > 0,
+      (hasPicBeds, _, onCleanup) => {
+        // The list can arrive after Settings mounts. Seed the checkboxes before watching user edits.
+        visiblePicBeds.value = picBedG.value.filter(item => item.visible).map(item => item.type)
+        if (hasPicBeds) onCleanup(watch(visiblePicBeds, handleShowPicBedListChange))
+      },
+      { immediate: true },
+    )
     watch(uploadProxy, value => saveConfig({ [configPaths.picBed.proxy]: value }))
     watch(
       advancedRename,
@@ -194,6 +202,7 @@ export function useSettingsPersistence(state: SettingsState) {
   }
 
   async function handleShowPicBedListChange(value: string[]) {
+    if (!picBedG.value.length) return
     try {
       const list = picBedG.value.map(item => ({ ...item, visible: value.includes(item.type) }))
       if (!(await saveConfig({ [configPaths.picBed.list]: list }))) return
