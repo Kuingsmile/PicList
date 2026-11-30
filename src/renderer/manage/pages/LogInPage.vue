@@ -168,7 +168,7 @@
               </div>
             </div>
 
-            <div ref="listRef" class="no-scrollbar min-h-0 flex-1 overflow-auto p-4">
+            <div ref="listRef" class="relative no-scrollbar min-h-0 flex-1 overflow-auto p-4">
               <!-- Loading -->
               <div
                 v-if="loading"
