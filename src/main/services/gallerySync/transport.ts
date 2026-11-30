@@ -76,6 +76,10 @@ export function createGalleryTransport(config: ISyncConfig): GalleryTransport {
           ...request,
           params: { ref: branch, ...(type === 'gitee' ? { access_token: token } : {}) },
         })
+        // Gitee returns HTTP 200 with an empty array for a missing path.
+        if (type === 'gitee' && result.status === 200 && Array.isArray(result.data) && result.data.length === 0) {
+          return null
+        }
         if (
           !ok(result.status) ||
           typeof result.data.sha !== 'string' ||

@@ -9,7 +9,7 @@ import { Octokit } from '@octokit/rest'
 import axios, { type AxiosRequestConfig } from 'axios'
 import fs from 'fs-extra'
 import { HttpsProxyAgent } from 'hpagent'
-import { AuthType, createClient, WebDAVClientOptions } from 'webdav'
+import { AuthType, createClient } from 'webdav'
 import writeFile from 'write-file-atomic'
 
 import type { GallerySyncRequest } from '#/types/gallerySync'
@@ -90,6 +90,26 @@ const isSyncConfigValidate = ({
   return type && username && repo && branch && token
 }
 
+function getWebdavFile(syncConfig: ISyncConfig, fileName: string) {
+  const { webdavEndpoint = '', webdavSslEnabled = true, webdavSavePath = '' } = syncConfig
+  const client = createClient(formatEndpoint(webdavEndpoint, webdavSslEnabled), {
+    username: syncConfig.webdavUsername,
+    password: syncConfig.webdavPassword,
+    ...(syncConfig.webdavAuthType === 'digest' ? { authType: AuthType.Digest } : {}),
+  })
+  const remoteFilePath = path.posix.join(webdavSavePath.replace(/\\/g, '/'), fileName)
+  return { client, remoteFilePath }
+}
+
+async function putWebdavFile(syncConfig: ISyncConfig, fileName: string, localFilePath: string) {
+  const { client, remoteFilePath } = getWebdavFile(syncConfig, fileName)
+  const remoteDir = path.posix.dirname(remoteFilePath)
+  if (remoteDir !== '.' && remoteDir !== '/') {
+    await client.createDirectory(remoteDir, { recursive: true })
+  }
+  return client.putFileContents(remoteFilePath, fs.readFileSync(localFilePath), { overwrite: true })
+}
+
 async function uploadLocalToRemote(syncConfig: ISyncConfig, fileName: string) {
   const localFilePath = getConfigFilePath(fileName)
   if (!fs.existsSync(localFilePath)) return false
@@ -133,32 +153,8 @@ async function uploadLocalToRemote(syncConfig: ISyncConfig, fileName: string) {
         )
         return isHttpResSuccess(res)
       }
-      case 'webdav': {
-        const {
-          webdavEndpoint = '',
-          webdavUsername,
-          webdavPassword,
-          webdavAuthType = 'basic',
-          webdavSslEnabled = true,
-          webdavSavePath = '',
-        } = syncConfig
-        const webdavEndpointF = formatEndpoint(webdavEndpoint, webdavSslEnabled)
-        const options: WebDAVClientOptions = {
-          username: webdavUsername,
-          password: webdavPassword,
-          ...(webdavAuthType === 'digest' ? { authType: AuthType.Digest } : {}),
-        }
-        const client = createClient(webdavEndpointF, options)
-        const fileContent = fs.readFileSync(localFilePath)
-        const remoteFilePath = webdavSavePath
-          ? `${webdavSavePath}/${fileName}`.replace(/^\/+|\/+$/g, '').replace(/\/\/+/g, '/')
-          : fileName
-        const remoteDir = path.dirname(remoteFilePath)
-        if (remoteDir !== '/') {
-          await client.createDirectory(remoteDir, { recursive: true })
-        }
-        return (await client.putFileContents(remoteFilePath, fileContent, { overwrite: true })) === true
-      }
+      case 'webdav':
+        return await putWebdavFile(syncConfig, fileName, localFilePath)
       default:
         return false
     }
@@ -276,34 +272,8 @@ async function updateLocalToRemote(syncConfig: ISyncConfig, fileName: string) {
       )
       return isHttpResSuccess(res)
     }
-    case 'webdav': {
-      const {
-        webdavEndpoint = '',
-        webdavUsername,
-        webdavPassword,
-        webdavAuthType = 'basic',
-        webdavSslEnabled = true,
-        webdavSavePath = '',
-      } = syncConfig
-      const webdavEndpointF = formatEndpoint(webdavEndpoint, webdavSslEnabled)
-      const options: WebDAVClientOptions = {
-        username: webdavUsername,
-        password: webdavPassword,
-      }
-      if (webdavAuthType === 'digest') {
-        options.authType = AuthType.Digest
-      }
-      const client = createClient(webdavEndpointF, options)
-      const fileContent = fs.readFileSync(localFilePath)
-      const remoteFilePath = webdavSavePath
-        ? `${webdavSavePath}/${fileName}`.replace(/^\/+|\/+$/g, '').replace(/\/\/+/g, '/')
-        : fileName
-      const remoteDir = path.dirname(remoteFilePath)
-      if (remoteDir !== '/') {
-        await client.createDirectory(remoteDir, { recursive: true })
-      }
-      return (await client.putFileContents(remoteFilePath, fileContent, { overwrite: true })) === true
-    }
+    case 'webdav':
+      return putWebdavFile(syncConfig, fileName, localFilePath)
     default:
       return false
   }
@@ -345,24 +315,7 @@ async function downloadConfig(syncConfig: ISyncConfig, fileName: string): Promis
       })
     }
     case 'webdav': {
-      const {
-        webdavEndpoint = '',
-        webdavUsername,
-        webdavPassword,
-        webdavAuthType = 'basic',
-        webdavSslEnabled = true,
-        webdavSavePath = '',
-      } = syncConfig
-      const webdavEndpointF = formatEndpoint(webdavEndpoint, webdavSslEnabled)
-      const options: WebDAVClientOptions = {
-        username: webdavUsername,
-        password: webdavPassword,
-      }
-      if (webdavAuthType === 'digest') {
-        options.authType = AuthType.Digest
-      }
-      const client = createClient(webdavEndpointF, options)
-      const remoteFilePath = (webdavSavePath ? path.join(webdavSavePath, fileName) : fileName).replace(/\\/g, '/')
+      const { client, remoteFilePath } = getWebdavFile(syncConfig, fileName)
       const content = await client.getFileContents(remoteFilePath, { format: 'binary' })
       return Buffer.isBuffer(content) ? content : null
     }
