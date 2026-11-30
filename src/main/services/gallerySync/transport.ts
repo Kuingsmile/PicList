@@ -7,6 +7,7 @@ import { AuthType, createClient, type ResponseDataDetailed } from 'webdav'
 
 import { digest, GallerySyncError } from './model'
 
+// All bundle versions share this CAS target. V1-only readers see the new version and stop before writing.
 export const BUNDLE_NAME = 'piclist-gallery-sync-v1.db'
 export interface RemoteFile {
   content: Buffer

@@ -15,23 +15,14 @@ import type {
 import { DEFAULT_GALLERY_SNAPSHOT_LIMIT, MAX_GALLERY_SNAPSHOT_LIMIT } from '#/types/gallerySync'
 
 import { withGalleryLock } from './lock'
-import {
-  applyMerge,
-  canonical,
-  digest,
-  documentFrom,
-  GallerySyncError,
-  type MergeEntry,
-  planMerge,
-  validateDocument,
-} from './model'
+import { applyMerge, canonical, digest, documentFrom, GallerySyncError, type MergeEntry, planMerge } from './model'
 import {
   claimPendingJournal,
   DATABASES,
-  decode,
   decodeBundle,
   encode,
   type Journal,
+  readDocument,
   readJournal,
   readOptional,
   readPendingJournal,
@@ -39,6 +30,7 @@ import {
   releasePendingJournal,
   saveJournal,
   snapshotDir,
+  stageBundle,
   stateDir,
 } from './storage'
 import { BUNDLE_NAME, type GalleryTransport, type RemoteFile } from './transport'
@@ -54,6 +46,7 @@ interface Dependencies {
   getSnapshotRetention?: () => number | undefined
   saveSnapshotRetention?: (limit: number) => void | Promise<void>
   now?: () => number
+  maxDocumentBytes?: number
   // Atomic file replacement is injectable for interrupted-write tests.
   replace?: (file: string, data: Buffer) => Promise<unknown>
 }
@@ -162,26 +155,27 @@ export class GallerySyncTransaction {
         }
       })
       // These bytes belong to this preview. Apply rechecks both inputs before publication.
-      const localDocs = local.map(content => (content ? validateDocument(decode(content)) : documentFrom({})))
+      const limit = this.deps.maxDocumentBytes
+      const localDoc = local[0] ? await readDocument(local[0], limit) : documentFrom({})
       const bundle = await this.readRemote(transport, BUNDLE_NAME)
+      const decoded = bundle ? await decodeBundle(bundle.content, limit) : null
       const legacy: (RemoteFile | null)[] = []
       if (bundle === null) {
         for (const file of DATABASES) legacy.push(await this.readRemote(transport, file))
       }
-      const remoteDocs = bundle
-        ? [decodeBundle(bundle.content)]
-        : legacy.map(item => (item ? validateDocument(decode(item.content)) : documentFrom({})))
+      const remoteDoc =
+        decoded?.document ?? (legacy[0] ? await readDocument(legacy[0].content, limit) : documentFrom({}))
       const id = randomUUID()
       const { entries, changes } = planMerge(
         [
-          { source: 'local-primary', document: localDocs[0] },
-          { source: 'remote-primary', document: remoteDocs[0] },
+          { source: 'local-primary', document: localDoc },
+          { source: 'remote-primary', document: remoteDoc },
         ],
         id,
       )
       const counts = { addition: 0, update: 0, conflict: 0, deletion: 0 }
       changes.forEach(change => counts[change.kind]++)
-      const plan: GallerySyncPlan = { id, startingWatermark, changes, counts, migration: bundle === null }
+      const plan: GallerySyncPlan = { id, startingWatermark, changes, counts, migration: decoded?.version !== 2 }
       return await withGalleryLock(async () => {
         if (configKey !== this.deps.configurationKey() || startingWatermark !== this.deps.getWatermark())
           throw new GallerySyncError('Sync settings or watermark changed. Preview again.')
@@ -216,13 +210,11 @@ export class GallerySyncTransaction {
         if (currentLocal.some((value, i) => !equal(value, local[i])))
           throw new GallerySyncError('The local gallery changed. Preview again.')
         const merged = applyMerge(entries, resolutions)
-        // Stage and re-read the gzip database before publishing anything.
-        for (const file of DATABASES) await fs.writeFile(path.join(directory, file), encode(merged))
-        const staged = await Promise.all(DATABASES.map(file => fs.readFile(path.join(directory, file))))
-        const documents = staged.map(content => validateDocument(decode(content)))
-        // Keep the v1 wire format readable by older clients without a second local file.
-        const publication = encode({ version: 1, primary: documents[0], backup: documents[0] })
-        decodeBundle(publication)
+        const { database, publication } = await stageBundle(
+          path.join(directory, DATABASES[0]),
+          merged,
+          this.deps.maxDocumentBytes,
+        )
         if (!sameRemote(bundle, await this.readRemote(transport, BUNDLE_NAME)))
           throw new GallerySyncError('The remote gallery changed. Preview again.')
         if (!bundle) {
@@ -267,7 +259,6 @@ export class GallerySyncTransaction {
         const verified = await this.readRemote(transport, BUNDLE_NAME)
         if (!verified || !verified.content.equals(publication))
           throw new GallerySyncError('Remote publication could not be verified. Preview again.')
-        decodeBundle(verified.content)
         if (
           prepared.configKey !== this.deps.configurationKey() ||
           plan.startingWatermark !== this.deps.getWatermark() ||
@@ -277,12 +268,10 @@ export class GallerySyncTransaction {
 
         journal.status = 'committing'
         await saveJournal(this.deps.root, journal)
-        for (const [i, file] of DATABASES.entries()) {
-          await (this.deps.replace ?? writeFile)(path.join(this.deps.root, file), staged[i])
-          const written = await fs.readFile(path.join(this.deps.root, file))
-          if (!written.equals(staged[i])) throw new GallerySyncError('A local gallery write was interrupted.')
-          validateDocument(decode(written))
-        }
+        const target = path.join(this.deps.root, DATABASES[0])
+        await (this.deps.replace ?? writeFile)(target, database)
+        if (!(await fs.readFile(target)).equals(database))
+          throw new GallerySyncError('A local gallery write was interrupted.')
         await this.deps.refresh()
         if (
           prepared.configKey !== this.deps.configurationKey() ||

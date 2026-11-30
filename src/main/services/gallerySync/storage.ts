@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { pipeline } from 'node:stream/promises'
+import { StringDecoder } from 'node:string_decoder'
+import { createGunzip, createGzip, gunzipSync, gzipSync } from 'node:zlib'
 
 import fs from 'fs-extra'
 import writeFile from 'write-file-atomic'
 
-import { GallerySyncError, recoverLocalDocument, validateDocument } from './model'
+import { type GalleryDocument, GallerySyncError, recoverLocalDocument, validateDocument } from './model'
 
 export const DATABASES = ['piclist.db'] as const
 export const stateDir = (root: string) => path.join(root, 'gallery-sync')
@@ -14,17 +16,73 @@ export const snapshotDir = (root: string, id: string) => {
   return path.join(stateDir(root), 'snapshots', id)
 }
 export const encode = (data: unknown) => gzipSync(Buffer.from(JSON.stringify(data)))
+
+const MAX_DOCUMENT_BYTES = 128 * 1024 * 1024
+const V2_PREFIX = '{"version":2,"primary":'
+const V2_OVERHEAD = Buffer.byteLength(V2_PREFIX) + 1
+const compressedPrefix = gzipSync(V2_PREFIX)
+const compressedSuffix = gzipSync('}')
+
+function sizeLimitError(limit: number) {
+  const mib = 1024 * 1024
+  const size = limit % mib === 0 ? `${limit / mib} MiB` : `${limit} bytes`
+  return new GallerySyncError(
+    `The gallery exceeds the uncompressed sync limit of ${size}. Reduce its size and preview again.`,
+  )
+}
+
+const invalidGzip = () => new GallerySyncError('Invalid compressed gallery database. No changes were applied.')
+
+// Startup recovery runs before the gallery store opens and must finish synchronously.
 export function decode(data: Buffer): any {
   try {
-    return JSON.parse(gunzipSync(data, { maxOutputLength: 128 * 1024 * 1024 }).toString('utf8'))
-  } catch {
-    throw new GallerySyncError('Invalid compressed gallery database. No changes were applied.')
+    return JSON.parse(gunzipSync(data, { maxOutputLength: MAX_DOCUMENT_BYTES }).toString('utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw sizeLimitError(MAX_DOCUMENT_BYTES)
+    throw invalidGzip()
   }
 }
-export function decodeBundle(content: Buffer) {
-  const bundle = decode(content)
-  if (bundle?.version !== 1) throw new GallerySyncError('Unsupported gallery sync format.')
-  return validateDocument(bundle.primary)
+
+async function readJson(content: Buffer, limit: number, overhead = 0) {
+  const stream = createGunzip()
+  stream.end(content)
+  const decoder = new StringDecoder('utf8')
+  let bytes = 0
+  let json = ''
+  try {
+    for await (const chunk of stream) {
+      bytes += chunk.length
+      if (bytes > limit + overhead) throw sizeLimitError(limit)
+      json += decoder.write(chunk)
+    }
+    return { data: JSON.parse(json + decoder.end()), bytes }
+  } catch (error) {
+    if (error instanceof GallerySyncError) throw error
+    throw invalidGzip()
+  }
+}
+
+export async function readDocument(content: Buffer, limit = MAX_DOCUMENT_BYTES) {
+  return validateDocument((await readJson(content, limit)).data)
+}
+
+export async function decodeBundle(content: Buffer, limit = MAX_DOCUMENT_BYTES) {
+  const { data, bytes } = await readJson(content, limit, V2_OVERHEAD)
+  if (data?.version !== 1 && data?.version !== 2) throw new GallerySyncError('Unsupported gallery sync format.')
+  // V1 limited the whole envelope. V2 reserves exactly its fixed framing in addition to the document budget.
+  if (data.version === 1 && bytes > limit) throw sizeLimitError(limit)
+  return { version: data.version as 1 | 2, document: validateDocument(data.primary) }
+}
+
+export async function stageBundle(file: string, document: GalleryDocument, limit = MAX_DOCUMENT_BYTES) {
+  const json = JSON.stringify(document)
+  if (Buffer.byteLength(json) > limit) throw sizeLimitError(limit)
+  await pipeline([json], createGzip(), fs.createWriteStream(file))
+  const database = await fs.readFile(file)
+  // Concatenated gzip members expand to one JSON envelope. Reuse the exact staged database bytes.
+  const publication = Buffer.concat([compressedPrefix, database, compressedSuffix])
+  await decodeBundle(publication, limit)
+  return { database, publication }
 }
 export async function readOptional(file: string): Promise<Buffer | null> {
   try {
