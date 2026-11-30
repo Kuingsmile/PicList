@@ -55,14 +55,24 @@ class GithubApi {
     return `${this.repositoryUrl(fullName)}/contents/${encodeObjectPath(trimPath(key))}`
   }
 
+  private treeUrl(repoUrl: string, revision: string, prefix: string): string {
+    return `${repoUrl}/git/trees/${encodeURIComponent(revision)}:${encodeObjectPath(prefix)}`
+  }
+
   private publicUrl(key: string, branch: string, fullName: string, cdnUrl?: string): string {
     const placeholder = /\{(username|repo|branch|path)\}/g
+    const encodedBranch = encodeObjectPath(branch)
     if (cdnUrl && placeholder.test(cdnUrl)) {
       const [owner, repo] = fullName.split('/')
-      const values: Record<string, string> = { username: owner, repo, branch, path: encodeObjectPath(key) }
+      const values: Record<string, string> = {
+        username: owner,
+        repo,
+        branch: encodedBranch,
+        path: encodeObjectPath(key),
+      }
       return cdnUrl.replace(placeholder, (_, name: string) => values[name])
     }
-    return getPublicObjectUrl(cdnUrl || `https://raw.githubusercontent.com/${fullName}/${branch}`, key)
+    return getPublicObjectUrl(cdnUrl || `https://raw.githubusercontent.com/${fullName}/${encodedBranch}`, key)
   }
 
   formatFolder(item: any, slicedPrefix: string, branch: string, repo: string, cdnUrl: string | undefined) {
@@ -192,7 +202,7 @@ class GithubApi {
       }
       const currentPrefix = treeQueue.shift()!
       const res = (await listing.wait(() =>
-        got(`${repoUrl}/git/trees/${branch}:${encodeObjectPath(currentPrefix)}`, {
+        got(this.treeUrl(repoUrl, branch, currentPrefix), {
           ...getOptions('GET', this.commonHeaders, {}, 'json', undefined, undefined, this.agents),
           signal: listing.signal,
         }),
@@ -231,7 +241,7 @@ class GithubApi {
       finished: false,
     }
     const res = (await listing.wait(() =>
-      got(`${repoUrl}/git/trees/${branch}:${encodeObjectPath(slicedPrefix)}`, {
+      got(this.treeUrl(repoUrl, branch, slicedPrefix), {
         ...getOptions('GET', this.commonHeaders, undefined, 'json', undefined, undefined, this.agents),
         signal: listing.signal,
       }),
@@ -287,25 +297,18 @@ class GithubApi {
   async deleteBucketFolder(configMap: IStringKeyMap): Promise<boolean> {
     const { githubBranch: branch, key } = configMap
     const repoUrl = this.repositoryUrl(configMap.bucketName)
-    // get sha of the branch
-    const refRes = (await got(
-      `${repoUrl}/git/refs/heads/${branch}`,
-      getOptions('GET', this.commonHeaders, undefined, 'json', undefined, undefined, this.agents),
-    )) as any
-    if (refRes.statusCode !== 200) return false
-    const refSha = refRes.body.object.sha
-    // get sha of the root tree
+    const folderPath = trimPath(key)
+    if (!folderPath) return false
+    // Use the same branch snapshot for the folder contents, base tree, and commit parent.
     const rootRes = (await got(
-      `${repoUrl}/branches/${branch}`,
+      `${repoUrl}/branches/${encodeURIComponent(branch)}`,
       getOptions('GET', this.commonHeaders, undefined, 'json', undefined, undefined, this.agents),
     )) as any
     if (rootRes.statusCode !== 200) return false
+    const refSha = rootRes.body.commit.sha
     const rootSha = rootRes.body.commit.commit.tree.sha
-    // TODO: if there are more than 10000 files in the folder, it will be truncated
-    // Rare cases, not considered for now
-    // get sha of the folder tree
     const treeRes = (await got(
-      `${repoUrl}/git/trees/${branch}:${key.replace(/(^\/+|\/+$)/g, '')}`,
+      this.treeUrl(repoUrl, refSha, folderPath),
       getOptions(
         'GET',
         this.commonHeaders,
@@ -318,17 +321,18 @@ class GithubApi {
         this.agents,
       ),
     )) as any
-    if (treeRes.statusCode !== 200) return false
+    if (treeRes.statusCode !== 200 || treeRes.body.truncated !== false) return false
     const oldTree = treeRes.body.tree
     // create a new tree
     const newTree = oldTree
-      .filter((item: any) => item.type === 'blob')
+      .filter((item: any) => item.type === 'blob' || item.type === 'commit')
       .map((item: any) => ({
-        path: `${key.replace(/(^\/+|\/+$)/g, '')}/${item.path}`,
+        path: `${folderPath}/${item.path}`,
         mode: item.mode,
         type: item.type,
         sha: null,
       }))
+    if (newTree.length === 0) return false
     const newTreeShaRes = (await got(
       `${repoUrl}/git/trees`,
       getOptions(
@@ -367,7 +371,7 @@ class GithubApi {
     const commitSha = commitRes.body.sha
     // update the branch
     const updateRefRes = (await got(
-      `${repoUrl}/git/refs/heads/${branch}`,
+      `${repoUrl}/git/refs/heads/${encodeObjectPath(branch)}`,
       getOptions(
         'PATCH',
         this.commonHeaders,
@@ -375,6 +379,7 @@ class GithubApi {
         'json',
         JSON.stringify({
           sha: commitSha,
+          force: false,
         }),
         undefined,
         this.agents,

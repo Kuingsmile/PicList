@@ -74,7 +74,6 @@ export const PROVIDER_CAPABILITIES = {
     canEditText: true,
     supportsFolders: true,
     supportsPresignedUrl: true,
-    supportsPaging: true,
     domainMode: 'branch',
     thumbnailStrategy: 'public',
     retryUrl: 'custom',
