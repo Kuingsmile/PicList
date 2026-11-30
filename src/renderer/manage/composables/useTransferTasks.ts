@@ -71,11 +71,6 @@ export function useTransferTasks(options: TransferTaskOptions) {
     options.onSuccess('delete')
   }
 
-  function handleDeleteAllUploadedTask() {
-    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_UPLOADED_TASK)
-    options.onSuccess('delete')
-  }
-
   async function handleCopyDownloadingTaskInfo() {
     await window.electron.clipboard.writeText(JSON.stringify(downloadTaskList.value, null, 2))
     options.onSuccess('copy')
@@ -83,11 +78,6 @@ export function useTransferTasks(options: TransferTaskOptions) {
 
   function handleDeleteDownloadedTask() {
     rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_DOWNLOADED_TASK)
-    options.onSuccess('delete')
-  }
-
-  function handleDeleteAllDownloadedTask() {
-    rendererIpc.sendRPC(IRPCActionType.MANAGE_DELETE_ALL_DOWNLOADED_TASK)
     options.onSuccess('delete')
   }
 
@@ -107,10 +97,8 @@ export function useTransferTasks(options: TransferTaskOptions) {
     revealDownload,
     handleCopyUploadingTaskInfo,
     handleDeleteUploadedTask,
-    handleDeleteAllUploadedTask,
     handleCopyDownloadingTaskInfo,
     handleDeleteDownloadedTask,
-    handleDeleteAllDownloadedTask,
     handleOpenDownloadedFolder,
   }
 }

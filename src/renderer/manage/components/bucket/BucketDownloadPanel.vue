@@ -50,15 +50,6 @@
           >
             <ListChecksIcon :size="16" aria-hidden="true" />
           </button>
-          <button
-            v-tooltip="t('pages.manage.bucket.clearAll')"
-            type="button"
-            :class="[taskActionClass, 'hover:bg-danger/10! hover:text-danger!']"
-            :aria-label="t('pages.manage.bucket.clearAll')"
-            @click="emit('clear-all')"
-          >
-            <Trash2Icon :size="16" aria-hidden="true" />
-          </button>
         </template>
         <template #item-action="{ item, active }">
           <button
@@ -108,15 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  CopyIcon,
-  FolderOpenIcon,
-  ListChecksIcon,
-  RotateCcwIcon,
-  Trash2Icon,
-  TriangleAlertIcon,
-  XIcon,
-} from '@lucide/vue'
+import { CopyIcon, FolderOpenIcon, ListChecksIcon, RotateCcwIcon, TriangleAlertIcon, XIcon } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -134,7 +117,6 @@ const emit = defineEmits<{
   refresh: []
   copy: []
   'clear-finished': []
-  'clear-all': []
   'open-folder': []
   reveal: [item: IDownloadTask]
   'retry-task': [id: string]

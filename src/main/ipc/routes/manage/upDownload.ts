@@ -87,7 +87,7 @@ export default [
   {
     action: IRPCActionType.MANAGE_DELETE_UPLOADED_TASK,
     handler: async () => {
-      UpDownTaskQueue.getInstance().removeUploadedTask()
+      UpDownTaskQueue.getInstance().clearUploadTaskQueue()
     },
   },
   {
@@ -99,7 +99,7 @@ export default [
   {
     action: IRPCActionType.MANAGE_DELETE_DOWNLOADED_TASK,
     handler: async () => {
-      UpDownTaskQueue.getInstance().removeDownloadedTask()
+      UpDownTaskQueue.getInstance().clearDownloadTaskQueue()
     },
   },
   {

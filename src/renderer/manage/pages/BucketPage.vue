@@ -528,7 +528,6 @@
       @refresh="uploadTasks.refresh"
       @copy="handleCopyUploadingTaskInfo"
       @clear-finished="handleDeleteUploadedTask"
-      @clear-all="handleDeleteAllUploadedTask"
       @cancel-task="cancelUploadTask"
       @update:keep-directory="handleUploadKeepDirChange"
     />
@@ -542,7 +541,6 @@
       @refresh="downloadTasks.refresh"
       @copy="handleCopyDownloadingTaskInfo"
       @clear-finished="handleDeleteDownloadedTask"
-      @clear-all="handleDeleteAllDownloadedTask"
       @open-folder="handleOpenDownloadedFolder"
       @cancel-task="cancelDownloadTask"
       @retry-task="retryDownloadTask"
@@ -1024,10 +1022,8 @@ const {
   revealDownload,
   handleCopyUploadingTaskInfo,
   handleDeleteUploadedTask,
-  handleDeleteAllUploadedTask,
   handleCopyDownloadingTaskInfo,
   handleDeleteDownloadedTask,
-  handleDeleteAllDownloadedTask,
   handleOpenDownloadedFolder,
 } = useTransferTasks({
   tableActive,

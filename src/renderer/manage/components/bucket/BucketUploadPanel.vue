@@ -172,15 +172,6 @@
           >
             <ListChecksIcon :size="16" aria-hidden="true" />
           </button>
-          <button
-            v-tooltip="t('pages.manage.bucket.clearAll')"
-            type="button"
-            :class="[taskActionClass, 'hover:bg-danger/10! hover:text-danger!']"
-            :aria-label="t('pages.manage.bucket.clearAll')"
-            @click="emit('clear-all')"
-          >
-            <Trash2Icon :size="16" aria-hidden="true" />
-          </button>
         </template>
         <template #item-action="{ item, active }">
           <button
@@ -215,7 +206,6 @@ import {
   ListChecksIcon,
   LoaderCircleIcon,
   RotateCcwIcon,
-  Trash2Icon,
   TriangleAlertIcon,
   UploadIcon,
   XIcon,
@@ -249,7 +239,6 @@ const emit = defineEmits<{
   refresh: []
   copy: []
   'clear-finished': []
-  'clear-all': []
   'cancel-task': [id: string]
 }>()
 const { t } = useI18n()

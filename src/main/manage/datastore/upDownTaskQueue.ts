@@ -50,7 +50,6 @@ class UpDownTaskQueue {
 
   updateUploadTask(task: Partial<IUploadTask>) {
     this.uploads.update(task)
-    // Providers can finish after the user clears the visible list.
     if (task.id && isTerminalManagementTask(task.status)) finishImportedFileUpload(task.id)
   }
 
@@ -75,19 +74,11 @@ class UpDownTaskQueue {
   }
 
   clearUploadTaskQueue() {
-    this.uploads.removeWhere(() => true)
-  }
-
-  removeUploadedTask() {
     this.uploads.removeWhere(task => isTerminalManagementTask(task.status))
   }
 
-  removeDownloadedTask() {
-    this.downloads.removeWhere(task => isTerminalManagementTask(task.status))
-  }
-
   clearDownloadTaskQueue() {
-    this.downloads.removeWhere(() => true)
+    this.downloads.removeWhere(task => isTerminalManagementTask(task.status))
   }
 
   flush(): Promise<void> {
