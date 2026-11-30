@@ -465,10 +465,10 @@ class S3plistApi {
             res.CommonPrefixes.forEach((item: CommonPrefix) => {
               result.fullList.push(this.formatFolder(item, slicedPrefix, urlPrefix))
             })
-          res.Contents &&
-            res.Contents.forEach((item: _Object) => {
-              result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
-            })
+          for (const item of res.Contents ?? []) {
+            if (!item.Key || item.Key.endsWith('/')) continue
+            result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
+          }
           await listing.publish(result)
           result.fullList = []
         } else {
@@ -527,7 +527,9 @@ class S3plistApi {
       if (data.$metadata.httpStatusCode === 200) {
         result.fullList = [
           ...(data.CommonPrefixes?.map(item => this.formatFolder(item, slicedPrefix, urlPrefix)) || []),
-          ...(data.Contents?.map(item => this.formatFile(item, slicedPrefix, urlPrefix)) || []),
+          ...(data.Contents?.filter(item => item.Key && !item.Key.endsWith('/')).map(item =>
+            this.formatFile(item, slicedPrefix, urlPrefix),
+          ) || []),
         ]
         result.isTruncated = data.IsTruncated || false
         result.nextMarker = data.NextContinuationToken || ''
