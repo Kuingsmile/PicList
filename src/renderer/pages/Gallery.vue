@@ -602,7 +602,7 @@ import {
   watch,
 } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 import CustomButton from '@/components/common/CustomButton.vue'
 import CustomSwitch from '@/components/common/CustomSwitch.vue'
@@ -625,7 +625,7 @@ import useMessage from '@/composables/useMessage'
 import { UPLOAD_PAGE } from '@/router/config'
 import { getConfig, saveConfig } from '@/services/configService'
 import { rendererIpc } from '@/services/rendererIpc'
-import { configPaths } from '@/utils/configPaths'
+import { configPaths, type IConfigStruct } from '@/utils/configPaths'
 import { type FileColumn, fileDate, fileType, formatCollectionDate } from '@/utils/fileCollection'
 import { getGalleryFileIconSource } from '@/utils/galleryPreview'
 import { IPasteStyle } from '#/constants/app'
@@ -661,7 +661,7 @@ const filterList = computed<IGalleryItem[]>(() =>
   })),
 )
 
-const galleryLoading = ref(false)
+const galleryLoading = ref(true)
 
 const galleryLoadFailed = ref(false)
 
@@ -669,11 +669,9 @@ let galleryRefreshVersion = 0
 
 let galleryDisposed = false
 
-let loadingConfig = false
-
-const galleryActive = ref(true)
-
-let galleryDirty = false
+let activationVersion = 0
+const galleryActive = ref(false)
+let galleryDirty = true
 
 const virtualScrollerRef = useTemplateRef('virtualScrollerRef')
 
@@ -877,12 +875,12 @@ const currentPreviewImage = computed(() => {
 })
 
 watch(pasteStyle, async newVal => {
-  if (loadingConfig) return
+  if (!galleryActive.value) return
   await saveConfig(configPaths.settings.pasteStyle, newVal)
 })
 
 watch(useShortUrl, async newVal => {
-  if (loadingConfig) return
+  if (!galleryActive.value) return
   await saveConfig(configPaths.settings.useShortUrl, newVal === 'shortUrl')
 })
 
@@ -924,24 +922,6 @@ watch(searchTextURL, newVal => {
   onWatcherCleanup(() => clearTimeout(timer))
 })
 
-async function initConf() {
-  loadingConfig = true
-  try {
-    const settingConfig = (await getConfig<any>('settings')) || {}
-    pasteStyle.value = settingConfig.pasteStyle || IPasteStyle.MARKDOWN
-    useShortUrl.value = settingConfig.useShortUrl ? 'shortUrl' : 'longUrl'
-    enableAdvancedAnimation.value = settingConfig.enableAdvancedAnimation || false
-    isAlwaysForceReload.value = enforceBoolean(settingConfig.isAlwaysForceReload)
-    deleteCloud.value = enforceBoolean(settingConfig.deleteCloudFile)
-    galleryPicBedFilterSetting.value = settingConfig.galleryPicBedFilter || []
-    await nextTick()
-  } catch {
-    message.error(t('pages.gallery.operationFailed'))
-  } finally {
-    loadingConfig = false
-  }
-}
-
 const updateGalleryHandler = () => {
   if (!galleryActive.value) {
     galleryDirty = true
@@ -967,9 +947,7 @@ const galleryQuery = computed<GalleryQuery>(() => {
   }
 })
 
-watch(galleryQuery, () => {
-  void updateGallery()
-})
+watch(galleryQuery, updateGalleryHandler)
 
 async function updateGallery() {
   if (galleryDisposed) return false
@@ -1097,23 +1075,34 @@ function sortFile(type: GallerySortField, toggle = true) {
   currentSortField.value = type
 }
 
-onBeforeRouteUpdate((to, from) => {
-  if (from.name === 'gallery') {
-    clearChoosedList()
-  }
-  if (to.name === 'gallery') {
-    updateGallery()
-  }
-})
-
 onActivated(async () => {
+  const version = activationVersion
+  try {
+    const settings = (await getConfig<Partial<IConfigStruct['settings']>>('settings')) || {}
+    if (version !== activationVersion) return
+    pasteStyle.value = settings.pasteStyle || IPasteStyle.MARKDOWN
+    useShortUrl.value = settings.useShortUrl ? 'shortUrl' : 'longUrl'
+    enableAdvancedAnimation.value = settings.enableAdvancedAnimation || false
+    isAlwaysForceReload.value = enforceBoolean(settings.isAlwaysForceReload)
+    deleteCloud.value = enforceBoolean(settings.deleteCloudFile)
+    const providers = new Set(settings.galleryPicBedFilter)
+    const previous = galleryPicBedFilterSetting.value
+    if (providers.size !== previous.length || previous.some(provider => !providers.has(provider))) {
+      galleryPicBedFilterSetting.value = [...providers]
+    }
+    // Let settings watchers mark pending changes before consuming the refresh.
+    await nextTick()
+  } catch {
+    if (version === activationVersion) message.error(t('pages.gallery.operationFailed'))
+  }
+  if (version !== activationVersion) return
   galleryActive.value = true
-  await initConf()
   if (galleryDirty) {
     galleryDirty = false
     await updateGallery()
   }
   nextTick(() => {
+    if (version !== activationVersion) return
     if (virtualScrollerRef.value && typeof virtualScrollerRef.value.refresh === 'function') {
       virtualScrollerRef.value.refresh()
     } else {
@@ -1123,6 +1112,7 @@ onActivated(async () => {
 })
 
 onDeactivated(() => {
+  activationVersion++
   galleryActive.value = false
   gallerySliderControl.value.visible = false
   hoverPreviewRef.value?.hide()
@@ -1133,7 +1123,6 @@ onDeactivated(() => {
 let unsubscribe: (() => void) | undefined
 onBeforeMount(() => {
   unsubscribe = window.electron.ipcRendererOn(UPDATE_GALLERY, updateGalleryHandler)
-  updateGallery()
   document.addEventListener('keydown', handleGalleryShortcut)
 })
 
