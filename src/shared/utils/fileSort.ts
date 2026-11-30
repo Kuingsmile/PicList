@@ -14,9 +14,10 @@ export function compareFileValues(a: FileSortValue, b: FileSortValue, ascending 
 
 export function fileType(item: { fileName?: string; extname?: string; isDir?: boolean }) {
   if (item.isDir) return undefined
-  const name = item.fileName?.split(/[\\/]/).pop() ?? ''
+  const name = typeof item.fileName === 'string' ? item.fileName.split(/[\\/]/).pop()! : ''
+  const extname = typeof item.extname === 'string' ? item.extname : ''
   return (
-    (item.extname || (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1) : ''))
+    (extname || (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1) : ''))
       .replace(/^\./, '')
       .toUpperCase() || undefined
   )
@@ -30,10 +31,10 @@ export function fileSize(item: { fileSize?: unknown; size?: unknown; isDir?: boo
   return Number.isFinite(size) && size >= 0 ? size : undefined
 }
 
-export function fileDate(item: Record<string, any>) {
+export function rawFileDate(item: Record<string, any>) {
   if (item.isDir) return undefined
   // Prefer raw timestamps over the provider's localized display string.
-  const raw =
+  return (
     item.updatedAt ??
     item.lastModified ??
     item.LastModified ??
@@ -45,7 +46,15 @@ export function fileDate(item: Record<string, any>) {
     (item.created_at ? Number(item.created_at) * 1000 : undefined) ??
     (item.time ? Number(item.time) * 1000 : undefined) ??
     item.formatedTime
+  )
+}
+
+export function parseFileDate(raw: any) {
   if (raw === undefined || raw === null || raw === '') return undefined
   const time = new Date(raw).getTime()
   return Number.isFinite(time) ? time : undefined
+}
+
+export function fileDate(item: Record<string, any>) {
+  return parseFileDate(rawFileDate(item))
 }

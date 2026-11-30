@@ -631,7 +631,7 @@ import { getGalleryFileIconSource } from '@/utils/galleryPreview'
 import { IPasteStyle } from '#/constants/app'
 import { UPDATE_GALLERY } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { GALLERY_READ_LIMIT, type GalleryQuery, type GallerySortField, type queryGallery } from '#/galleryQuery'
+import { GALLERY_READ_LIMIT, type GalleryQuery, type GalleryQueryResult, type GallerySortField } from '#/galleryQuery'
 import { normalizeGalleryTags } from '#/galleryTags'
 import { addCacheBustParam as withCacheBustParam } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
@@ -666,10 +666,6 @@ const galleryLoading = ref(false)
 const galleryLoadFailed = ref(false)
 
 let galleryRefreshVersion = 0
-
-let galleryRefreshPromise: Promise<boolean> | undefined
-
-let galleryRefreshRequested = false
 
 let galleryDisposed = false
 
@@ -966,7 +962,7 @@ const galleryQuery = computed<GalleryQuery>(() => {
     end: endDate?.getTime() ?? Infinity,
     sort: currentSortField.value,
     ascending: sortAscending.value,
-    providerNames: Object.fromEntries(providerNames.value),
+    providerNames: currentSortField.value === 'provider' ? Object.fromEntries(providerNames.value) : {},
     selected: [],
   }
 })
@@ -975,37 +971,19 @@ watch(galleryQuery, () => {
   void updateGallery()
 })
 
-function updateGallery(): Promise<boolean> {
-  if (galleryDisposed) return Promise.resolve(false)
-  galleryRefreshRequested = true
-  if (galleryRefreshPromise) return galleryRefreshPromise
-  galleryLoading.value = true
-  galleryRefreshPromise = Promise.resolve()
-    .then(async () => {
-      let succeeded: boolean
-      do {
-        galleryRefreshRequested = false
-        succeeded = await loadGallerySnapshot()
-      } while (galleryRefreshRequested && !galleryDisposed)
-      return succeeded
-    })
-    .finally(() => {
-      galleryRefreshPromise = undefined
-      if (!galleryDisposed) galleryLoading.value = false
-    })
-  return galleryRefreshPromise
-}
-
-async function loadGallerySnapshot() {
+async function updateGallery() {
+  if (galleryDisposed) return false
   const version = ++galleryRefreshVersion
+  galleryLoading.value = true
   try {
     const query = {
       ...galleryQuery.value,
       selected: currentSortField.value === 'check' ? Object.keys(choosedList).filter(id => choosedList[id]) : [],
     }
-    const result = await rendererIpc.triggerRPC<ReturnType<typeof queryGallery>>(IRPCActionType.GALLERY_QUERY, query)
-    if (galleryDisposed || galleryRefreshRequested) return false
-    if (!result || !Array.isArray(result.ids)) throw new Error('Missing gallery index')
+    const response = await rendererIpc.triggerRPC<string | null>(IRPCActionType.GALLERY_QUERY, query)
+    if (version !== galleryRefreshVersion) return false
+    if (!response) throw new Error('Missing gallery index')
+    const result: GalleryQueryResult = JSON.parse(response)
     const slider = gallerySliderControl.value
     const anchor = slider.visible ? filteredIds.value[slider.index] : undefined
     retainSelection(result.ids)
@@ -1027,11 +1005,13 @@ async function loadGallerySnapshot() {
     galleryLoadFailed.value = false
     return true
   } catch {
-    if (!galleryDisposed && !galleryRefreshRequested) {
+    if (version === galleryRefreshVersion) {
       galleryLoadFailed.value = true
       gallerySliderControl.value.visible = false
     }
     return false
+  } finally {
+    if (version === galleryRefreshVersion) galleryLoading.value = false
   }
 }
 
