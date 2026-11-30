@@ -732,6 +732,7 @@ const {
   sortAscending,
   currentSortType,
   paging,
+  resetPagination,
   resetParam,
   forceRefreshFileList,
   changePage,
@@ -1048,11 +1049,24 @@ watch(
     selectedKeys.clear()
     currentDownloadFileList.length = 0
     isShowLoadingPage.value = true
-    configMap.value = JSON.parse(JSON.stringify(newValue))
-    await initCustomDomainList(generation)
+    try {
+      configMap.value = JSON.parse(JSON.stringify(newValue))
+      await initCustomDomainList(generation)
+    } catch {
+      if (unmounted || generation !== viewGeneration) return
+      resetPagination()
+      isShowLoadingPage.value = false
+      message.error(t('pages.manage.bucket.getFileListFailed'))
+      return
+    }
     if (unmounted || generation !== viewGeneration) return
     void resetParam()
-    void manageStore.refreshConfig()
+    const listingGeneration = viewGeneration
+    try {
+      await manageStore.refreshConfig()
+    } catch {
+      if (!unmounted && listingGeneration === viewGeneration) message.error(t('pages.configForm.loadFailed'))
+    }
   },
   { deep: true, immediate: true, flush: 'sync' },
 )
@@ -1115,7 +1129,14 @@ async function handleClickFile(item: any) {
 async function handleChangeCustomUrlInput() {
   invalidateListings()
   const generation = viewGeneration
-  await handleChangeCustomUrl()
+  try {
+    await handleChangeCustomUrl()
+  } catch {
+    if (unmounted || generation !== viewGeneration) return
+    isShowLoadingPage.value = false
+    message.error(t('pages.configForm.loadFailed'))
+    return
+  }
   if (unmounted || generation !== viewGeneration) return
   await forceRefreshFileList()
 }

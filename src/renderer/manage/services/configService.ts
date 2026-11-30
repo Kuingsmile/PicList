@@ -11,6 +11,15 @@ export async function getConfig<T>(key?: string): Promise<T | undefined> {
   return await rendererIpc.triggerRPC<T>(IRPCActionType.MANAGE_GET_CONFIG, key)
 }
 
+export function parseBucketConfigs(value?: string | null): Record<string, IStringKeyMap> | undefined {
+  try {
+    const parsed = JSON.parse(value ?? '{}')
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch {
+    // An unreadable map can be ignored for display, but must not be overwritten on save.
+  }
+}
+
 export function removeConfig(key: string, propName: string) {
   return saveWithFeedback(() => invokeRPC(IRPCActionType.MANAGE_REMOVE_CONFIG, key, propName))
 }

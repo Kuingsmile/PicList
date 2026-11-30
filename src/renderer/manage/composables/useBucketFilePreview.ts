@@ -58,6 +58,17 @@ export function useBucketFilePreview({
     else if (audioExt.includes(extension)) kind = 'audio'
     else return
 
+    try {
+      const source = getPreviewSource(item, fileName, kind)
+      message.success(t('pages.manage.bucket.startLoadingFile'))
+      previewItem.value = item
+      await filePreview.open(kind, source)
+    } catch {
+      handlePreviewError()
+    }
+  }
+
+  function getPreviewSource(item: BucketFile, fileName: string, kind: PreviewKind): PreviewSource {
     const alias = item.textTarget?.alias ?? configMap.value.alias
     const provider = manageStore.config.picBed[alias]?.picBedName ?? currentPicBedName.value
     const capabilities = getProviderCapabilities(provider, window.electron.platform)
@@ -112,13 +123,7 @@ export function useBucketFilePreview({
         })
     }
 
-    try {
-      message.success(t('pages.manage.bucket.startLoadingFile'))
-      previewItem.value = item
-      await filePreview.open(kind, source)
-    } catch {
-      handlePreviewError()
-    }
+    return source
   }
 
   function handlePreviewError() {

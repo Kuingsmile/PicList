@@ -26,8 +26,14 @@ export function webdavPreviewSource(
   config: WebdavCredentials & { endpoint: string; sslEnabled: boolean },
   useOrigin = false,
 ): PreviewSource {
-  const endpoint = formatEndpoint(config.endpoint, config.sslEnabled)
-  if (!useOrigin && new URL(url).origin !== new URL(endpoint).origin) return { url }
+  const endpoint = config?.endpoint && formatEndpoint(config.endpoint, config.sslEnabled)
+  const server = endpoint ? URL.parse(endpoint) : null
+  if (!useOrigin) {
+    const publicUrl = URL.parse(url)
+    if (!publicUrl || !/^https?:$/.test(publicUrl.protocol)) throw new Error('Invalid WebDAV preview URL')
+    if (publicUrl.origin !== server?.origin) return { url }
+  }
+  if (!server) throw new Error('Invalid WebDAV endpoint')
   return {
     url: endpoint.replace(/\/+$/, '') + '/' + key.split('/').map(encodeURIComponent).join('/'),
     webdav: { authType: config.authType, username: config.username, password: config.password },

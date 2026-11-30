@@ -378,6 +378,7 @@ import useMessage from '@/composables/useMessage'
 import CreateBucketDialog from '@/manage/components/CreateBucketDialog.vue'
 import BucketPage from '@/manage/pages/BucketPage.vue'
 import ManageSetting from '@/manage/pages/ManageSetting.vue'
+import { parseBucketConfigs } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { ListingSession } from '@/manage/utils/listingSession'
@@ -659,11 +660,11 @@ function transPathToUnix(filePath: string | undefined) {
 
 function handleSelectMenu(bucketName: string) {
   const currentPicBedConfig = manageStore.config.picBed[currentAlias.value]
-  const transformedConfig = JSON.parse(currentPicBedConfig.transformedConfig ?? '{}')
+  const bucketConfig = parseBucketConfigs(currentPicBedConfig.transformedConfig)?.[bucketName]
 
   const cpicBedName = currentPicBedConfig.picBedName ?? currentPicBedName.value
   const filesystemBucket = getProviderCapabilities(cpicBedName).usesAccountBaseDir
-  let prefix = transformedConfig[bucketName]?.baseDir || (filesystemBucket && currentPicBedConfig.baseDir) || '/'
+  let prefix = bucketConfig?.baseDir || (filesystemBucket && currentPicBedConfig.baseDir) || '/'
   if (cpicBedName === 'local') {
     prefix = `/${transPathToUnix(prefix)}/`
   } else {
@@ -674,10 +675,7 @@ function handleSelectMenu(bucketName: string) {
   const configMapT = {
     prefix,
     bucketName,
-    customUrl:
-      transformedConfig[bucketName]?.customUrl ||
-      (cpicBedName === 's3plist' ? currentPicBedConfig.customUrl : '') ||
-      '',
+    customUrl: bucketConfig?.customUrl || (cpicBedName === 's3plist' ? currentPicBedConfig.customUrl : '') || '',
     picBedName: cpicBedName,
     alias: currentAlias.value,
     bucketConfig: bucketList.value[bucketName],

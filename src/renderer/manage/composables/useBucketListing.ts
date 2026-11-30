@@ -100,6 +100,18 @@ export function useBucketListing({
     return JSON.stringify([listingIdentity('files', configMap.value.prefix), currentCustomDomain.value])
   }
 
+  function resetPagination() {
+    loadingPage.value = null
+    isFindingNewest.value = false
+    allPageFiles.value = null
+    emptyTerminalMarker = ''
+    pageMarkers.splice(0, pageMarkers.length, '')
+    lastPageNumber.value = null
+    currentPrefix.value = configMap.value.prefix
+    currentPageNumber.value = 1
+    currentPageFilesInfo.value = []
+  }
+
   async function resetParam(force = false, afterMutation = false) {
     if (isDisposed()) return
     if (force && paging.value && allPagesLoaded.value && inventoryScope === currentInventoryScope()) {
@@ -110,17 +122,9 @@ export function useBucketListing({
     else invalidateListings()
     listingOperation++
     isShowLoadingPage.value = true
-    loadingPage.value = null
-    isFindingNewest.value = false
-    allPageFiles.value = null
-    emptyTerminalMarker = ''
-    pageMarkers.splice(0, pageMarkers.length, '')
-    lastPageNumber.value = null
-    currentPrefix.value = configMap.value.prefix
+    resetPagination()
     openedListing = getTableKeyOfDb()
     const request = fileListings.begin(listingIdentity('files'))
-    currentPageNumber.value = 1
-    currentPageFilesInfo.value = []
     if (!afterMutation) {
       selectedKeys.clear()
       onReset()
@@ -538,6 +542,7 @@ export function useBucketListing({
     }
   }
   return {
+    resetPagination,
     fileListings,
     isLoadingData,
     isShowLoadingPage,
