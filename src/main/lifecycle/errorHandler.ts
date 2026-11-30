@@ -1,15 +1,11 @@
 import { appGUILogPath } from '@core/datastore/dirs'
 import { getLogger } from '@core/utils/localLogger'
 
-const LOG_PATH = appGUILogPath()
-
-const logger = getLogger(LOG_PATH, 'PicList')
-
 // since the error may occur in picgo-core
 // so we can't use the log from picgo
 
-const handleProcessError = (error: unknown) => {
-  logger('error', error)
+export const handleProcessError = (error: unknown) => {
+  getLogger(appGUILogPath(), 'PicList')('error', error)
 }
 
 process.on('uncaughtException', handleProcessError)

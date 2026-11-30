@@ -3,37 +3,18 @@ import { appConfigPath } from '@core/datastore/dirs'
 import { PicGo } from 'piclist'
 import pkg from 'root/package.json'
 
-import { t } from '~/i18n'
-import { configPaths } from '~/utils/configPaths'
-
 import { executeBundledNpm } from './bundledNpm'
 import { DesktopPluginHandler } from './pluginHandler'
 
-const CONFIG_PATH = appConfigPath()
+let picgo: PicGo
 
-dbChecker()
-
-const picgo = await PicGo.create(CONFIG_PATH)
-picgo.pluginHandler = new DesktopPluginHandler(picgo, executeBundledNpm)
-
-picgo.saveConfig({
-  debug: true,
-  PICGO_ENV: 'GUI',
-})
-
-const shortKeySetting = picgo.getConfig<any>(configPaths.settings.shortKey._path)
-
-if (!shortKeySetting) {
-  picgo.saveConfig({
-    'settings.shortKey[picgo:upload]': {
-      enable: true,
-      key: 'CommandOrControl+Alt+P',
-      name: 'upload',
-      label: t('main.strings.quickUpload'),
-    },
-  })
+export async function initPicGo(): Promise<void> {
+  dbChecker()
+  const instance = await PicGo.create(appConfigPath())
+  instance.pluginHandler = new DesktopPluginHandler(instance, executeBundledNpm)
+  instance.saveConfig({ debug: true, PICGO_ENV: 'GUI' })
+  instance.GUI_VERSION = pkg.version
+  picgo = instance
 }
 
-picgo.GUI_VERSION = pkg.version
-
-export default picgo
+export { picgo as default }

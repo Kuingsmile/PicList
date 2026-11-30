@@ -1,5 +1,3 @@
-import '~/lifecycle/errorHandler'
-
 import path from 'node:path'
 import { clearTimeout, setTimeout } from 'node:timers'
 
@@ -8,7 +6,7 @@ import picgo from '@core/picgo'
 import logger from '@core/picgo/logger'
 import { flushLocalLogs } from '@core/utils/localLogger'
 import windowManager from 'apis/app/window/windowManager'
-import { app, globalShortcut, protocol, screen } from 'electron'
+import { app, globalShortcut, screen } from 'electron'
 import fs from 'fs-extra'
 
 import { IWindowList } from '~/constants'
@@ -93,24 +91,6 @@ class LifeCycle {
   #preparation?: Promise<void>
   #quitting = false
   #queuesReady = false
-
-  #configureBeforeReady() {
-    // Electron accepts a single registration, before any asynchronous preparation.
-    protocol.registerSchemesAsPrivileged([
-      { scheme: 'picgo', privileges: { secure: true, standard: true } },
-      { scheme: 'theme', privileges: { standard: true, secure: true, supportFetchAPI: true } },
-    ])
-    if (picgo.getConfig<boolean>(configPaths.settings.isDisableGPU)) {
-      app.disableHardwareAcceleration()
-    }
-    if (process.platform === 'win32') {
-      app.setAppUserModelId('com.kuingsmile.piclist')
-    }
-    if (process.env.XDG_CURRENT_DESKTOP?.includes('Unity')) {
-      process.env.XDG_CURRENT_DESKTOP = 'Unity'
-    }
-    setupAutoUpdater()
-  }
 
   async #prepare() {
     // These operations are independent; cleanup must finish before uploads can start.
@@ -242,12 +222,7 @@ class LifeCycle {
   }
 
   async #launch() {
-    if (!app.requestSingleInstanceLock()) {
-      app.quit()
-      return
-    }
-
-    this.#configureBeforeReady()
+    setupAutoUpdater()
     this.#onRunning()
     this.#onQuit()
     this.#preparation = this.#prepare()
