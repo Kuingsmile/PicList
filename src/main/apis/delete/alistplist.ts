@@ -8,15 +8,19 @@ interface IConfigMap {
   fileName: string
   config: {
     url: string
-    username: string
-    password: string
-    uploadPath: string
-    token: string
+    username?: string
+    password?: string
+    uploadPath?: string
+    token?: string
   }
 }
 
-const getAListToken = async (url: string, username: string, password: string) => {
-  const res = await axios.post(`${url}/api/auth/login`, {
+const getAListToken = async (
+  normalizedUrl: string,
+  username: string,
+  password: string,
+): Promise<string | undefined> => {
+  const res = await axios.post(`${normalizedUrl}/api/auth/login`, {
     username,
     password,
   })
@@ -30,24 +34,33 @@ export default class AListplistApi {
     const { fileName, config } = configMap
     try {
       const { url, username, password, uploadPath } = config
-      let token = config.token
-      if (!token) {
-        token = await getAListToken(url, username, password)
-      }
-      if (!url || !(token || (username && password))) {
-        deleteFailedLog(fileName, 'Alist', 'No valid token or username/password provided')
+      const normalizedUrl = (url ?? '').trim().replace(/\/+$/, '')
+      if (!normalizedUrl) {
+        deleteFailedLog(fileName, 'Alist', 'No server URL provided')
         return false
       }
       const remoteFileName = fileName.replace(/\\/g, '/')
+      if (remoteFileName.split('/').includes('..')) {
+        deleteFailedLog(fileName, 'Alist', 'Parent directory segments are not allowed in the file name')
+        return false
+      }
+      let token = config.token
+      if (!token && username && password) {
+        token = await getAListToken(normalizedUrl, username, password)
+      }
+      if (!token) {
+        deleteFailedLog(fileName, 'Alist', 'No valid token or username/password provided')
+        return false
+      }
       const result = await axios.request({
         method: 'post',
-        url: `${url.replace(/\/$/, '')}/api/fs/remove`,
+        url: `${normalizedUrl}/api/fs/remove`,
         headers: {
           'Content-Type': 'application/json',
           Authorization: token,
         },
         data: {
-          dir: path.posix.join('/', uploadPath.replace(/\\/g, '/'), path.posix.dirname(remoteFileName)),
+          dir: path.posix.join('/', (uploadPath ?? '').replace(/\\/g, '/'), path.posix.dirname(remoteFileName)),
           names: [path.posix.basename(remoteFileName)],
         },
       })
