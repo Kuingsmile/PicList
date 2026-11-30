@@ -53,6 +53,8 @@ patchedDependencies:
   fetch-blob@3.2.0: patches/fetch-blob@3.2.0.patch
   lodash-es@4.18.1: patches/lodash-es@4.18.1.patch
   sharp@0.35.5: patches/sharp@0.35.5.patch
+  # Check the final response after Digest retries and let the bucket manager supply its RFC 7616 signer.
+  webdav@5.11.0: patches/webdav@5.11.0.patch
 
 # Keep both supported CPU targets available when packaging on one host.
 # The lockfile still records optional binaries for every supported OS.

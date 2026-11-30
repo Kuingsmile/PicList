@@ -14,7 +14,7 @@ import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
 import { canWriteUtf8, isStrongETag, textObjectHeaders } from '~/manage/utils/textEdit'
 import { MIB, scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
-import { getAuthHeader } from '~/utils/digestAuth'
+import { digestAuthHeader, getAuthHeader } from '~/utils/digestAuth'
 import { isImage } from '~/utils/filesystem'
 import { formatHttpProxy } from '~/utils/network'
 import { scopedRemotePath } from '~/utils/scopedPath'
@@ -60,6 +60,11 @@ class WebdavplistApi {
     }
     if (this.authType === 'digest') {
       options.authType = AuthType.Digest
+      options.digestAuthHeader = ({ method, url, data = '' }, challenge) => {
+        const { pathname, search } = new URL(url)
+        if (typeof data !== 'string' && !Buffer.isBuffer(data)) throw new Error('Expected a replayable WebDAV body')
+        return digestAuthHeader(method, pathname + search, challenge, this.username, this.password, data)
+      }
     }
     this.ctx = createClient(this.endpoint, options)
   }

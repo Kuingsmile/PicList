@@ -1,0 +1,84 @@
+diff --git a/dist/node/factory.js b/dist/node/factory.js
+--- a/dist/node/factory.js
++++ b/dist/node/factory.js
+@@ -47,6 +47,8 @@ export function createClient(remoteURL, options = {}) {
+         withCredentials
+     };
+     setupAuth(context, username, password, token, ha1);
++    if (context.digest)
++        context.digest.sign = options.digestAuthHeader;
+     return {
+         copyFile: (filename, destination, options) => copyFile(context, filename, destination, options),
+         createDirectory: (path, options) => createDirectory(context, path, options),
+diff --git a/dist/node/request.js b/dist/node/request.js
+--- a/dist/node/request.js
++++ b/dist/node/request.js
+@@ -94,25 +94,26 @@ async function requestDigest(requestOptions) {
+     // Remove client's digest authentication object from request options
+     const _digest = requestOptions._digest;
+     delete requestOptions._digest;
+-    // If client is already using digest authentication, include the digest authorization header
+-    if (_digest.hasDigestAuth) {
+-        requestOptions = merge(requestOptions, {
+-            headers: {
+-                Authorization: generateDigestAuthHeader(requestOptions, _digest)
+-            }
+-        });
+-    }
++    const authorizedOptions = () => {
++        const authorization = _digest.sign
++            ? _digest.sign(requestOptions, _digest.challenge)
++            : generateDigestAuthHeader(requestOptions, _digest);
++        return authorization && merge(requestOptions, { headers: { Authorization: authorization } });
++    };
+     // Perform digest request + check
+-    const response = await requestStandard(requestOptions);
++    const response = await requestStandard((_digest.hasDigestAuth && authorizedOptions()) || requestOptions);
+     if (response.status == 401) {
+-        _digest.hasDigestAuth = parseDigestAuth(response, _digest);
+-        if (_digest.hasDigestAuth) {
+-            requestOptions = merge(requestOptions, {
+-                headers: {
+-                    Authorization: generateDigestAuthHeader(requestOptions, _digest)
+-                }
+-            });
+-            const response2 = await requestStandard(requestOptions);
++        if (_digest.sign) {
++            _digest.challenge = response.headers.get("www-authenticate");
++            _digest.hasDigestAuth = !!_digest.challenge;
++        }
++        else {
++            _digest.hasDigestAuth = parseDigestAuth(response, _digest);
++        }
++        const retryOptions = _digest.hasDigestAuth && authorizedOptions();
++        if (retryOptions) {
++            response.body?.destroy?.();
++            const response2 = await requestStandard(retryOptions);
+             if (response2.status == 401) {
+                 _digest.hasDigestAuth = false;
+             }
+diff --git a/dist/node/response.js b/dist/node/response.js
+--- a/dist/node/response.js
++++ b/dist/node/response.js
+@@ -8,9 +8,7 @@ export function createErrorFromResponse(response, prefix = "") {
+ }
+ export function handleResponseCode(context, response) {
+     const { status } = response;
+-    if (status === 401 && context.digest)
+-        return response;
+-    if (status >= 400) {
++    if (status < 200 || status >= 300) {
+         const err = createErrorFromResponse(response);
+         throw err;
+     }
+diff --git a/dist/node/types.d.ts b/dist/node/types.d.ts
+--- a/dist/node/types.d.ts
++++ b/dist/node/types.d.ts
+@@ -322,6 +322,7 @@
+ export interface WebDAVClientOptions {
+     attributeNamePrefix?: string;
+     authType?: AuthType;
++    digestAuthHeader?: (request: RequestOptions, challenge: string) => string;
+     remoteBasePath?: string;
+     contactHref?: string;
+     entityDecoder?: WebDAVEntityDecoderOptions;

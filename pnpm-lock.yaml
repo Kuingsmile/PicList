@@ -211,6 +211,7 @@ patchedDependencies:
   fetch-blob@3.2.0: 4e4d89933b66a41cd45fe94c88831da223057c7ae6675494e4032bd00af5e3a8
   lodash-es@4.18.1: daed4de9cb654548d376bedd5029c79314128241ca0b855f5d77ecb0b6365c38
   sharp@0.35.5: 32bc36eddf915be450282a339532db43cec8c4049f92e287ced82ed28ba13f63
+  webdav@5.11.0: d6601ad9ef3f0e8dbf760e9663aa4046154e6876ed80e7fe9cfde96c7c38c6be
 
 importers:
 
@@ -319,8 +320,8 @@ importers:
         specifier: ^3.4.6
         version: 3.4.6(debug@4.4.3(supports-color@7.2.0))
       webdav:
-        specifier: ^5.11.0
-        version: 5.11.0
+        specifier: 5.11.0
+        version: 5.11.0(patch_hash=d6601ad9ef3f0e8dbf760e9663aa4046154e6876ed80e7fe9cfde96c7c38c6be)
       write-file-atomic:
         specifier: ^8.0.0
         version: 8.0.0
@@ -10763,7 +10764,7 @@ snapshots:
       asn1js: 3.1.0
       tslib: 2.9.1
 
-  webdav@5.11.0:
+  webdav@5.11.0(patch_hash=d6601ad9ef3f0e8dbf760e9663aa4046154e6876ed80e7fe9cfde96c7c38c6be):
     dependencies:
       '@buttercup/fetch': 0.2.1
       '@nodable/entities': 3.1.0
