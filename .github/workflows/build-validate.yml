@@ -1,6 +1,7 @@
 name: Build and validate
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -56,25 +57,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            platform: win
-            arch: x64
-          - os: windows-11-arm
-            platform: win
-            arch: arm64
-          - os: macos-15-intel
-            platform: mac
-            arch: x64
-          - os: macos-15
-            platform: mac
-            arch: arm64
-          - os: ubuntu-24.04
-            platform: linux
-            arch: x64
-          - os: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
+        # PRs exercise the packaged smoke test once. Manual runs cover every native target.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' &&
+            '[{"os":"ubuntu-24.04","platform":"linux","arch":"x64"}]' ||
+            '[
+              {"os":"windows-latest","platform":"win","arch":"x64"},
+              {"os":"windows-11-arm","platform":"win","arch":"arm64"},
+              {"os":"macos-15-intel","platform":"mac","arch":"x64"},
+              {"os":"macos-15","platform":"mac","arch":"arm64"},
+              {"os":"ubuntu-24.04","platform":"linux","arch":"x64"},
+              {"os":"ubuntu-24.04-arm","platform":"linux","arch":"arm64"}
+            ]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -145,6 +139,10 @@ jobs:
           let mainWindow
           let profileVerified = false
           let shuttingDown = false
+          async function waitForUploadReady(page) {
+            await page.waitForURL('**#/main-page/upload')
+            await page.locator('[data-guide="provider"]').waitFor({ state: 'visible' })
+          }
           async function check(name, operation) {
             report.phase = name
             await operation()
@@ -243,7 +241,7 @@ jobs:
                 assert.ok(mainWindow, 'Main window did not open')
                 mainWindow.setDefaultTimeout(30_000)
                 await mainWindow.locator('#main').waitFor({ state: 'visible' })
-                await mainWindow.locator('.provider-button').waitFor({ state: 'visible' })
+                await waitForUploadReady(mainWindow)
                 const info = await mainWindow.evaluate(() => window.electron.triggerRPC('GET_APP_INFO'))
                 assert.equal(info.version, pkg.version)
                 assert.equal(info.platform, process.platform)
@@ -308,7 +306,7 @@ jobs:
                   await mainWindow.getByRole('heading', { name: heading, exact: true }).waitFor({ state: 'visible' })
                 }
                 await mainWindow.locator('[data-nav="upload"]').click()
-                await mainWindow.locator('.provider-button').waitFor({ state: 'visible' })
+                await waitForUploadReady(mainWindow)
                 await mainWindow.screenshot({ path: path.join(diagnostics, 'main-window.png') })
               })
 
@@ -371,7 +369,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require all checks and all six native builds
+      - name: Require quality checks and all selected native builds
         env:
           QUALITY_RESULT: ${{ needs.quality.result }}
           DESKTOP_RESULT: ${{ needs.desktop.result }}
