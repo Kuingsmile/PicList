@@ -158,14 +158,16 @@
               @keydown.enter.prevent="emit('open', item)"
               @keydown.shift.space.prevent="select($event)"
             >
-              <!-- S3 PreSign Image -->
+              <!-- Pre-signed image preview -->
               <ImagePreSign
                 v-if="
                   isShowThumbnail &&
                   !item.isDir &&
                   item.isImage &&
-                  capabilities.thumbnailStrategy === 's3' &&
-                  isUsePreSignedUrl
+                  capabilities.thumbnailStrategy !== 'webdav' &&
+                  capabilities.thumbnailStrategy !== 'local' &&
+                  ((capabilities.supportsPresignedUrl && isUsePreSignedUrl) ||
+                    (currentPicBedName === 'github' && configMap.bucketConfig?.private))
                 "
                 :is-show-thumbnail="isShowThumbnail"
                 :item

@@ -1160,7 +1160,7 @@ function handleCancelCheck() {
 }
 
 function handleReverseCheck() {
-  for (const item of currentPageFilesInfo.value) setItemSelected(item, !selectedKeys.has(item.key))
+  for (const item of filterList.value) setItemSelected(item, !selectedKeys.has(item.key))
 }
 
 function handleCheckAllChange() {
