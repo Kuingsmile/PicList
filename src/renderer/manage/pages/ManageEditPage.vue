@@ -271,8 +271,9 @@ import SettingSection from '@/components/common/SettingSection.vue'
 import SingleSelect from '@/components/common/SingleSelect.vue'
 import useConfirm from '@/composables/useConfirm'
 import useMessage from '@/composables/useMessage'
-import { getConfig, removeConfig, saveConfig } from '@/manage/services/configService'
+import { getConfig, removeConfig, saveAccountConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
+import { accountAliasPattern } from '@/manage/utils/accountAlias'
 import { getSupportedPicBedList } from '@/manage/utils/constants'
 import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -380,10 +381,10 @@ function validateField(optionKey: string) {
     }
   }
 
-  if (optionKey === 'alias' && value) {
-    if (!/^[\p{Unified_Ideograph}_a-zA-Z0-9-]+$/u.test(value)) {
+  if (optionKey === 'alias' && value && value !== aliasName) {
+    if (!accountAliasPattern.test(value)) {
       formErrors.value[optionKey] = t('pages.manage.login.aliasMsg')
-    } else if (value !== aliasName && Object.hasOwn(allAliases.value, value)) {
+    } else if (Object.hasOwn(allAliases.value, value)) {
       formErrors.value[optionKey] = t('pages.manage.login.aliasExistMsg')
     }
   }
@@ -494,7 +495,7 @@ async function handleSave() {
       resultMap.transformedConfig = JSON.stringify(transformedConfig)
     }
 
-    if (!(await saveConfig(`picBed.${resultMap.alias}`, resultMap))) return
+    if (!(await saveAccountConfig(resultMap.alias, resultMap))) return
     // Changing the alias renames the configuration instead of leaving a stale copy behind.
     if (aliasName && aliasName !== resultMap.alias) {
       await removeConfig('picBed', aliasName)

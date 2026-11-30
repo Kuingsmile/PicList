@@ -6,7 +6,7 @@ import path from 'node:path'
 import { manageConfigPath } from '@core/datastore/dirs'
 import windowManager from 'apis/app/window/windowManager'
 import fs from 'fs-extra'
-import { get, set, unset } from 'lodash-es'
+import { get, has, set, toPath, unset } from 'lodash-es'
 
 import { type BucketTextTarget, type BucketTextWrite, isBucketTextFile } from '#/bucketText'
 import { getProviderCapabilities, isManageProvider, type ManageProvider } from '#/providerCapabilities'
@@ -69,14 +69,14 @@ export class ManageApi extends EventEmitter implements IManageApiType {
       this.baseDir = owner.baseDir
       this.db = owner.db
       this.logger = owner.logger
-      this.currentPicBedConfig = structuredClone(owner.getPicBedConfig(currentPicBed))
+      this.currentPicBedConfig = structuredClone(owner.getPicBedConfig(currentPicBed)!)
       return
     }
     this.configPath = manageConfigPath()
     this.initConfigPath()
     this.logger = new ManageLogger(this)
     this.initconfig()
-    this.currentPicBedConfig = this.getPicBedConfig(this.currentPicBed)
+    this.currentPicBedConfig = this.getPicBedConfig(this.currentPicBed)!
   }
 
   forAccount(id: string) {
@@ -302,8 +302,9 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
   }
 
-  private getPicBedConfig(picBedName: string): IPicBedMangeConfig {
-    return this.getConfig<IPicBedMangeConfig>(`picBed.${picBedName}`)
+  private getPicBedConfig(picBedName: string): IPicBedMangeConfig | undefined {
+    const accounts = this.getConfig<IManageConfigType['picBed']>('picBed')
+    return accounts && Object.hasOwn(accounts, picBedName) ? accounts[picBedName] : undefined
   }
 
   private initConfigPath(): void {
@@ -370,7 +371,19 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   unsetConfig(key: string, propName: string): void {
     if (this.owner) return this.owner.unsetConfig(key, propName)
     if (!key || !propName) return
-    this.applyConfigUpdate(() => unset(this.getConfig(key), propName))
+    this.applyConfigUpdate(() => {
+      if (!has(this._config, key)) return
+      const target = this.getConfig<object>(key)
+      if (!has(target, propName)) return
+      const parts = Object.hasOwn(target, propName) ? [propName] : toPath(propName)
+      const index = parts.at(-1)!
+      const parent = parts.length === 1 ? target : get(target, parts.slice(0, -1))
+      if (Array.isArray(parent) && /^(0|[1-9]\d*)$/.test(index) && Number(index) < parent.length) {
+        parent.splice(Number(index), 1)
+      } else {
+        unset(target, parts)
+      }
+    })
   }
 
   private applyConfigUpdate(update: () => void): void {

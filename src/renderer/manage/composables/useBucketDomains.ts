@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 
-import { getConfig, parseBucketConfigs, saveConfig } from '@/manage/services/configService'
+import { getConfig, parseBucketConfigs, saveAccountConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { rendererIpc } from '@/services/rendererIpc'
@@ -41,7 +41,7 @@ export function useBucketDomains({ configMap, currentPicBedName, getGeneration, 
     const { alias, bucketName } = configMap.value
     if (buckets[bucketName]?.customUrl === currentCustomDomain.value) return
     const updated = { ...buckets, [bucketName]: { ...buckets[bucketName], customUrl: currentCustomDomain.value } }
-    if (await saveConfig(`picBed.${alias}`, { ...config, transformedConfig: JSON.stringify(updated) })) {
+    if (await saveAccountConfig(alias, { ...config, transformedConfig: JSON.stringify(updated) })) {
       await manageStore.refreshConfig()
     }
   }

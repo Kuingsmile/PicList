@@ -7,6 +7,11 @@ export function saveConfig(config: IObj | string, value?: any) {
   return saveWithFeedback(() => invokeRPC(IRPCActionType.MANAGE_SAVE_CONFIG, configObj))
 }
 
+export function saveAccountConfig(alias: string, config: IStringKeyMap) {
+  // JSONStore accepts string paths. Quote the alias as a single lodash path segment.
+  return saveConfig(`picBed["${alias.replace(/["\\]/g, '\\$&')}"]`, config)
+}
+
 export async function getConfig<T>(key?: string): Promise<T | undefined> {
   return await rendererIpc.triggerRPC<T>(IRPCActionType.MANAGE_GET_CONFIG, key)
 }

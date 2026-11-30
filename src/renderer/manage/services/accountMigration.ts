@@ -1,4 +1,5 @@
 import { getConfig, saveConfig } from '@/manage/services/configService'
+import { importedAccountAlias } from '@/manage/utils/accountAlias'
 import { getConfig as getPicListConfig } from '@/services/configService'
 import { getProviderCapabilities, type ManageProvider } from '#/providerCapabilities'
 import { formatEndpoint } from '#/utils/url'
@@ -28,8 +29,11 @@ export async function importUploaderAccounts(existing: IStringKeyMap): Promise<b
   for (const [type, provider] of Object.entries(uploaderProviders)) {
     const list = configs?.[type]?.configList
     if (!enabled.has(type) || !Array.isArray(list)) continue
+    const prefix = provider === 'webdavplist' ? 'webdav' : provider
     for (const config of list) {
-      const alias = `${provider === 'webdavplist' ? 'webdav' : provider}-${config._configName ?? 'Default'}-imp`
+      const name = String(config._configName ?? 'Default')
+      if (Object.hasOwn(existing, `${prefix}-${name}-imp`)) continue
+      const alias = importedAccountAlias(prefix, name)
       if (Object.hasOwn(existing, alias)) continue
       const account = convertAccount(config, provider, alias)
       if (account) imported[alias] = account
