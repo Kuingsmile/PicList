@@ -10,7 +10,7 @@ import { NodeHttpHandler } from '@smithy/node-http-handler'
 import axios from 'axios'
 import type { ISftpPlistConfig } from 'piclist'
 
-import { getAgent } from '~/manage/utils/common'
+import { encodeObjectPath, getAgent, hmacSha1Base64 } from '~/manage/utils/common'
 import SSHClient from '~/utils/sshClient'
 
 interface DogecloudTokenFull {
@@ -206,35 +206,27 @@ export async function removeFileFromDogeInMain(configMap: IStringKeyMap) {
   return await removeFileFromS3InMain(newConfigMap, true)
 }
 
-function createHuaweiAuthorization(
-  bucketName: string,
-  path: string,
-  fileName: string,
-  accessKey: string,
-  secretKey: string,
-  date: string = new Date().toUTCString(),
-) {
-  const strToSign = `DELETE\n\n\n${date}\n/${bucketName}${path}/${fileName}`
-  const singature = crypto.createHmac('sha1', secretKey).update(strToSign).digest('base64')
-  return `OBS ${accessKey}:${singature}`
-}
-
 export async function removeFileFromHuaweiInMain(configMap: IStringKeyMap) {
   const { fileName, config } = configMap
   const { accessKeyId, accessKeySecret, bucketName, endpoint } = config
-  let path = config.path || '/'
-  path = `/${path.replace(/^\/+|\/+$/, '')}`
-  path = path === '/' ? '' : path
+  const host = `${bucketName}.${endpoint.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}`
+  const prefix = (config.path || '').replace(/^\/+|\/+$/g, '')
+  const key = (prefix ? `${prefix}/` : '') + fileName.replace(/^\/+/, '')
+  // OBS uses RFC 3986 escaping for both the request path and the signed resource.
+  const encodedKey = encodeObjectPath(key).replace(
+    /[!'()*]/g,
+    char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
   const date = new Date().toUTCString()
-  const authorization = createHuaweiAuthorization(bucketName, path, fileName, accessKeyId, accessKeySecret, date)
+  const signature = hmacSha1Base64(accessKeySecret, `DELETE\n\n\n${date}\n/${bucketName}/${encodedKey}`)
   const res = await axios.request({
-    url: `https://${bucketName}.${endpoint}${encodeURI(path)}/${encodeURIComponent(fileName)}`,
+    url: `https://${host}/${encodedKey}`,
     method: 'DELETE',
     responseType: 'json',
     headers: {
-      Host: `${bucketName}.${endpoint}`,
+      Host: host,
       Date: date,
-      Authorization: authorization,
+      Authorization: `OBS ${accessKeyId}:${signature}`,
     },
   })
   return res.status === 204
