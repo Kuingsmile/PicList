@@ -28,15 +28,15 @@ class Server {
 
   getConfigWithDefaults(): IServerConfig {
     let config = picgo.getConfig<IServerConfig>(configPaths.settings.server)
-    if (!this.#isValidConfig(config)) {
+    if (config?.port !== undefined && config.enable !== undefined) {
+      const host = (typeof config.host === 'string' && config.host.trim()) || '127.0.0.1'
+      if (host === config.host) return config
+      config = { ...config, host }
+    } else {
       config = { port: DEFAULT_PORT, host: DEFAULT_HOST, enable: true }
-      picgo.saveConfig({ [configPaths.settings.server]: config })
     }
+    picgo.saveConfig({ [configPaths.settings.server]: config })
     return config
-  }
-
-  #isValidConfig(config: IServerConfig | undefined): config is IServerConfig {
-    return !!config && config.port !== undefined && !!config.host && config.enable !== undefined
   }
 
   #handleRequest = (request: http.IncomingMessage, response: http.ServerResponse) => {

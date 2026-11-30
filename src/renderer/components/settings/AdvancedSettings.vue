@@ -114,8 +114,13 @@
             v-model="serverDraft.host"
             type="text"
             :title="t('pages.settings.advanced.serverHost')"
+            :aria-invalid="!trimmedHost"
+            :aria-describedby="trimmedHost ? undefined : hostErrorId"
             placeholder="127.0.0.1"
           />
+          <p v-if="!trimmedHost" :id="hostErrorId" class="mt-1 text-xs text-error">
+            {{ t('pages.settings.advanced.invalidServerHost') }}
+          </p>
         </SettingCard>
         <SettingCard>
           <CustomInput
@@ -173,7 +178,7 @@
       <CustomButton
         :text="t('common.confirm')"
         :loading="savingServer"
-        :disabled="serverDraft.enable && !validPort"
+        :disabled="!canConfirmServer"
         @click="confirmServerSetting"
       />
     </template>
@@ -215,11 +220,14 @@ function currentServerSettings() {
   }
 }
 const serverDraft = ref(currentServerSettings())
+const hostErrorId = useId()
 const portErrorId = useId()
+const trimmedHost = computed(() => serverDraft.value.host.trim())
 const validPort = computed(() => {
   const port = Number(serverDraft.value.port)
   return Number.isInteger(port) && port >= 1 && port <= 65535
 })
+const canConfirmServer = computed(() => !serverDraft.value.enable || (!!trimmedHost.value && validPort.value))
 
 function openServerSettings() {
   serverDraft.value = currentServerSettings()
@@ -248,10 +256,11 @@ async function openFile(file: string) {
 }
 
 async function confirmServerSetting() {
-  if (savingServer.value || (serverDraft.value.enable && !validPort.value)) return
+  if (savingServer.value || !canConfirmServer.value) return
   savingServer.value = true
   try {
     const { serverKey, serverMaxConcurrency, serverUploadInterval, ...connection } = serverDraft.value
+    connection.host = trimmedHost.value || server.value.host.trim() || '127.0.0.1'
     connection.port = validPort.value ? Number(connection.port) : server.value.port
     if (
       !(await saveConfig({

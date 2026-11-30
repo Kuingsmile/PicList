@@ -1543,6 +1543,7 @@
         "enableServer": "Enable Upload API Service",
         "guiLogFile": "Open GUI Log File",
         "invalidJson": "Invalid JSON format",
+        "invalidServerHost": "Enter a listen address.",
         "invalidServerPort": "Enter a whole number from 1 to 65535.",
         "logFile": "Open General Log File",
         "logFileSize": "Log File Size",
