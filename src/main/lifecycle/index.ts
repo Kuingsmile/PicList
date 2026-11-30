@@ -182,31 +182,24 @@ class LifeCycle {
     results.forEach((result, index) => {
       if (result.status === 'rejected') logger.error(`Failed to clean up ${tasks[index][0]} before quit`)
     })
+    try {
+      clearTempFolder()
+    } catch {
+      logger.error('Failed to clear temporary files before quit')
+    }
+    bus.removeAllListeners()
     await waitForShutdown(flushLocalLogs()).catch(() => logger.error('Timed out flushing local logs'))
   }
 
   #onQuit() {
     app.on('window-all-closed', () => {})
 
-    let flushed = false
-    app.on('before-quit', event => {
-      if (flushed) return
+    // Keep services available until every window has accepted the quit.
+    app.on('will-quit', event => {
       event.preventDefault()
       if (this.#quitting) return
       this.#quitting = true
-      void this.#shutdown().finally(() => {
-        flushed = true
-        app.quit()
-      })
-    })
-
-    app.on('will-quit', () => {
-      try {
-        clearTempFolder()
-      } catch {
-        logger.error('Failed to clear temporary files before quit')
-      }
-      bus.removeAllListeners()
+      void this.#shutdown().finally(() => app.exit(0))
     })
 
     // Exit cleanly on request from the development parent process.
