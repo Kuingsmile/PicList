@@ -20,6 +20,15 @@ import { ManageLogger } from '~/manage/utils/logger'
 import { createUploadAgents, MIB, scheduleUploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
 
+const bucketAclMap = new Map<string, COS.BucketACL>([
+  ['private', 'private'],
+  ['publicRead', 'public-read'],
+  ['publicReadWrite', 'public-read-write'],
+  ['public-read', 'public-read'],
+  ['public-read-write', 'public-read-write'],
+  ['authenticated-read', 'authenticated-read'],
+])
+
 class TcyunApi {
   secretId: string
   secretKey: string
@@ -109,7 +118,7 @@ class TcyunApi {
    */
   async createBucket(configMap: IStringKeyMap): Promise<boolean> {
     const res = await this.ctx.putBucket({
-      ACL: configMap.acl,
+      ACL: bucketAclMap.get(configMap.acl) ?? 'private',
       Bucket: configMap.BucketName,
       Region: configMap.region,
     })
