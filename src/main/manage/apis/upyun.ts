@@ -114,10 +114,15 @@ class UpyunApi {
     return this.bucket
   }
 
+  private getNextMarker(next: string | undefined, seenMarkers?: Set<string>): string {
+    if (!next || next === this.stopMarker || seenMarkers?.has(next)) return ''
+    seenMarkers?.add(next)
+    return next
+  }
+
   async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
     const { bucketName: bucket, prefix } = configMap
     const urlPrefix = configMap.customUrl || `http://${bucket}.test.upcdn.net`
-    let res = {} as any
     const result = {
       fullList: [] as any,
       success: false,
@@ -125,10 +130,11 @@ class UpyunApi {
     }
     const folderQueue = [path.posix.join('/', prefix, '/')]
     const getFolderFile = async (folder: string) => {
+      const seenMarkers = new Set<string>()
       let marker = ''
       const slicedPrefix = folder.slice(1)
       do {
-        res = await listing.wait(() =>
+        const res = await listing.wait(() =>
           this.cli.listDir(folder, {
             limit: 10000,
             iter: marker,
@@ -147,8 +153,8 @@ class UpyunApi {
           result.fullList = []
           return
         }
-        marker = res.next
-      } while (!listing.signal.aborted && res.next !== this.stopMarker)
+        marker = this.getNextMarker(res.next, seenMarkers)
+      } while (marker && !listing.signal.aborted)
     }
     while (folderQueue.length && !result.finished && !listing.signal.aborted) {
       const folder = folderQueue.shift()!
@@ -165,15 +171,15 @@ class UpyunApi {
     const { bucketName: bucket, prefix } = configMap
     const slicedPrefix = prefix.slice(1)
     const urlPrefix = configMap.customUrl || `http://${bucket}.test.upcdn.net`
+    const seenMarkers = new Set<string>()
     let marker = ''
-    let res: any
     const result = {
       fullList: [] as any,
       success: false,
       finished: false,
     }
     do {
-      res = await listing.wait(() =>
+      const res = await listing.wait(() =>
         this.cli.listDir(prefix, {
           limit: 10000,
           iter: marker,
@@ -192,8 +198,8 @@ class UpyunApi {
         result.fullList = []
         return
       }
-      marker = res.next
-    } while (!listing.signal.aborted && res.next !== this.stopMarker)
+      marker = this.getNextMarker(res.next, seenMarkers)
+    } while (marker && !listing.signal.aborted)
     result.success = !listing.signal.aborted
     result.finished = true
     await listing.publish(result)
@@ -236,8 +242,8 @@ class UpyunApi {
         item.type === 'N' && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
         item.type === 'F' && result.fullList.push(this.formatFolder(item, slicedPrefix, urlPrefix))
       })
-      result.isTruncated = res.next !== this.stopMarker
-      result.nextMarker = res.next
+      result.nextMarker = this.getNextMarker(res.next)
+      result.isTruncated = Boolean(result.nextMarker)
       result.success = true
     }
     return result
@@ -298,8 +304,8 @@ class UpyunApi {
    */
   async deleteBucketFolder(configMap: IStringKeyMap): Promise<boolean> {
     const { key } = configMap
+    const seenMarkers = new Set<string>()
     let marker = ''
-    let isTruncated
     const allFileList = {
       CommonPrefixes: [] as any[],
       Contents: [] as any[],
@@ -322,12 +328,11 @@ class UpyunApi {
               key: `${key}${item.name}/`,
             })
         })
-        marker = res.next
-        isTruncated = res.next !== this.stopMarker
+        marker = this.getNextMarker(res.next, seenMarkers)
       } else {
         return false
       }
-    } while (isTruncated)
+    } while (marker)
     if (allFileList.Contents.length > 0) {
       for (const allFileListItem of allFileList.Contents) {
         const success = await this.cli.deleteFile(allFileListItem.key)
