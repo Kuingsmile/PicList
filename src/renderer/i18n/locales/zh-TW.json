@@ -6,7 +6,7 @@
     "bulk": {
       "abort": "任何項目存在衝突時中止整個計畫",
       "attempts": "嘗試次數：{count}",
-      "blocked": "此策略無法提交該計畫。請選擇略過衝突項目，或捨棄預覽並修改目標。",
+      "blocked": "此策略無法提交該計畫。請查看各項檢查結果，或捨棄預覽並修改目標。",
       "checks": "檢查",
       "choosePolicy": "請選擇策略",
       "commit": "提交已檢查的計畫",
@@ -35,6 +35,7 @@
       },
       "outcome": "結果",
       "overwrite": "覆寫已存在的目標",
+      "overwriteRequired": "又拍雲可能覆寫預覽後建立的檔案。批次重新命名需要先選擇允許覆寫。",
       "overwriteUrls": "允許重複 URL 並更新選取的記錄",
       "policy": "衝突策略",
       "preview": "預覽變更",

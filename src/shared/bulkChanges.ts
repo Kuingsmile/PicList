@@ -30,6 +30,7 @@ export interface BulkPlanItem extends BulkCandidate {
 export interface BulkPlan {
   readonly id: string
   readonly kind: 'remote-rename' | 'gallery-url'
+  readonly requiresOverwrite: boolean
   readonly createdAt: number
   readonly items: readonly BulkPlanItem[]
 }
@@ -71,6 +72,7 @@ export function hasBlockingIssue(item: BulkPlanItem, kind: BulkPlan['kind']): bo
 }
 
 export function canCommitBulkPlan(plan: BulkPlan, policy: BulkPolicy): boolean {
+  if (plan.requiresOverwrite && policy !== 'overwrite') return false
   const changed = plan.items.filter(item => !item.issues.includes('unchanged'))
   if (policy === 'abort') return changed.length > 0 && changed.every(item => item.issues.length === 0)
   if (policy === 'overwrite') return changed.length > 0 && changed.every(item => !hasBlockingIssue(item, plan.kind))

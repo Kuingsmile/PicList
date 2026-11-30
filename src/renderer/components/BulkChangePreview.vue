@@ -20,14 +20,17 @@
           class="rounded-md border border-border bg-bg-secondary px-3 py-2 text-main"
         >
           <option disabled value="">{{ t('common.bulk.choosePolicy') }}</option>
-          <option value="abort">{{ t('common.bulk.abort') }}</option>
-          <option value="skip">{{ t('common.bulk.skip') }}</option>
+          <option value="abort" :disabled="snapshot.plan.requiresOverwrite">{{ t('common.bulk.abort') }}</option>
+          <option value="skip" :disabled="snapshot.plan.requiresOverwrite">{{ t('common.bulk.skip') }}</option>
           <option value="overwrite">
             {{ t(snapshot.plan.kind === 'gallery-url' ? 'common.bulk.overwriteUrls' : 'common.bulk.overwrite') }}
           </option>
         </select>
         <span>{{ t('common.bulk.summary', counts) }}</span>
       </div>
+      <p v-if="snapshot.plan.requiresOverwrite && !snapshot.committed" class="text-warning">
+        {{ t('common.bulk.overwriteRequired') }}
+      </p>
       <p v-if="policy && !snapshot.committed && !canCommit" class="text-warning" role="status">
         {{ t('common.bulk.blocked') }}
       </p>

@@ -6,7 +6,7 @@
     "bulk": {
       "abort": "Abort the entire plan if any item conflicts",
       "attempts": "Attempts: {count}",
-      "blocked": "This policy cannot commit the plan. Skip conflicting items or discard the preview and change the targets.",
+      "blocked": "This policy cannot commit the plan. Review the item checks or discard the preview and change the targets.",
       "checks": "Checks",
       "choosePolicy": "Choose a policy",
       "commit": "Commit reviewed plan",
@@ -35,6 +35,7 @@
       },
       "outcome": "Outcome",
       "overwrite": "Overwrite existing destinations",
+      "overwriteRequired": "Upyun can replace a file created after preview. Bulk rename requires your permission to overwrite.",
       "overwriteUrls": "Allow duplicate URLs and update selected records",
       "policy": "Conflict policy",
       "preview": "Preview changes",

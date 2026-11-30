@@ -100,11 +100,25 @@ class UpyunApi {
     }
   }
 
-  authorization(method: string, uri: string, contentMd5: string, operator: string, password: string) {
-    return `UPYUN ${operator}:${hmacSha1Base64(
-      md5(password, 'hex'),
-      `${method.toUpperCase()}&${encodeURI(uri)}&${new Date().toUTCString()}${contentMd5 ? `&${contentMd5}` : ''}`,
-    )}`
+  private objectPath(key: string): string {
+    return `/${this.bucket}/${encodeObjectPath(key.replace(/^\/+/, ''))}`
+  }
+
+  private requestObject(method: 'HEAD' | 'PUT', key: string, headers?: Record<string, string>) {
+    const uri = this.objectPath(key)
+    const date = new Date().toUTCString()
+    const signature = hmacSha1Base64(md5(this.password, 'hex'), `${method}&${uri}&${date}`)
+    return axios({
+      method,
+      url: `https://v0.api.upyun.com${uri}`,
+      maxRedirects: 0,
+      headers: { ...headers, Date: date, Authorization: `UPYUN ${this.operator}:${signature}` },
+    })
+  }
+
+  async headFile(key: string) {
+    const response = await this.requestObject('HEAD', key)
+    return response.headers
   }
 
   /**
@@ -260,25 +274,10 @@ class UpyunApi {
    * }
    */
   async renameBucketFile(configMap: IStringKeyMap): Promise<boolean> {
-    const oldKey = configMap.oldKey
-    let newKey = configMap.newKey
-    const method = 'PUT'
-    if (newKey.endsWith('/')) {
-      newKey = newKey.slice(0, -1)
-    }
-    const xUpyunMoveSource = `/${this.bucket}/${oldKey}`
-    const uri = `/${this.bucket}/${newKey}`
-    const authorization = this.authorization(method, uri, '', this.operator, this.password)
-    const headers = {
-      Authorization: authorization,
-      'X-Upyun-Move-Source': xUpyunMoveSource,
-      'Content-Length': 0,
-      Date: new Date().toUTCString(),
-    }
-    const res = await axios({
-      method,
-      url: `http://v0.api.upyun.com${uri}`,
-      headers,
+    const { oldKey, newKey } = configMap
+    const res = await this.requestObject('PUT', newKey.replace(/\/$/, ''), {
+      'X-Upyun-Move-Source': this.objectPath(oldKey),
+      'Content-Length': '0',
     })
     return res.status === 200
   }

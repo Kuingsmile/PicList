@@ -194,16 +194,16 @@ export async function createRemoteAdapter(
   } else if (provider === 'upyun') {
     read = key =>
       existing(async () => {
-        const result = await client.cli.headFile(`/${key.replace(/^\/+/, '')}`)
-        if (result === false) throw Object.assign(new Error('Object is absent'), { statusCode: 404 })
-        if (!result || !result.type) throw new Error('Invalid metadata response')
+        const headers = await client.headFile(key)
+        if (!headers['x-upyun-file-type']) throw new Error('Invalid metadata response')
         return {
-          version: version(result['Content-Md5'], result.size, result.date),
-          isDirectory: result.type !== 'file',
+          version: version(headers['content-md5'], headers['x-upyun-file-size'], headers['x-upyun-file-date']),
+          isDirectory: headers['x-upyun-file-type'] !== 'file',
         }
       }, provider)
-    write = async item => {
-      // The SDK's move() builds its source header with node:path.join, which uses backslashes on Windows.
+    write = async (item, overwrite) => {
+      // Upyun's move API has no documented destination precondition.
+      if (!overwrite) throw new Error('Upyun bulk rename requires permission to overwrite')
       if (!(await client.renameBucketFile({ oldKey: item.source, newKey: item.target }))) {
         throw new Error('Provider did not confirm the move')
       }
@@ -253,6 +253,7 @@ export async function createRemoteAdapter(
   }
   return {
     kind: 'remote-rename',
+    requiresOverwrite: provider === 'upyun',
     identity: (item, key) => JSON.stringify([item.context, remoteKey(provider, key)]),
     validate: validRemoteTarget,
     source: item => {

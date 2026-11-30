@@ -19,6 +19,7 @@ export interface BulkObject {
 
 export interface BulkAdapter {
   kind: BulkPlan['kind']
+  requiresOverwrite?: boolean
   identity: (item: BulkCandidate, key: string) => string
   validate: (item: BulkCandidate) => boolean
   source: (item: BulkCandidate) => Promise<BulkObject | undefined>
@@ -134,6 +135,7 @@ export class BulkChangeSession {
     const plan: BulkPlan = Object.freeze({
       id,
       kind: adapter.kind,
+      requiresOverwrite: !!adapter.requiresOverwrite,
       createdAt: Date.now(),
       items: Object.freeze(items.map(item => Object.freeze({ ...item, issues: Object.freeze(item.issues) }))),
     })

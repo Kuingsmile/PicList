@@ -6,7 +6,7 @@
     "bulk": {
       "abort": "任何项目存在冲突时中止整个计划",
       "attempts": "尝试次数：{count}",
-      "blocked": "此策略无法提交该计划。请选择跳过冲突项目，或丢弃预览并修改目标。",
+      "blocked": "此策略无法提交该计划。请查看各项检查结果，或丢弃预览并修改目标。",
       "checks": "检查",
       "choosePolicy": "请选择策略",
       "commit": "提交已检查的计划",
@@ -35,6 +35,7 @@
       },
       "outcome": "结果",
       "overwrite": "覆盖已存在的目标",
+      "overwriteRequired": "又拍云可能覆盖预览后创建的文件。批量重命名需要先选择允许覆盖。",
       "overwriteUrls": "允许重复 URL 并更新选中的记录",
       "policy": "冲突策略",
       "preview": "预览更改",

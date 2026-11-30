@@ -69,14 +69,14 @@ export class ManageApi extends EventEmitter implements IManageApiType {
       this.baseDir = owner.baseDir
       this.db = owner.db
       this.logger = owner.logger
-      this.currentPicBedConfig = structuredClone(owner.getPicBedConfig(currentPicBed)!)
+      this.currentPicBedConfig = structuredClone(owner.getPicBedConfig(currentPicBed)) ?? {}
       return
     }
     this.configPath = manageConfigPath()
     this.initConfigPath()
     this.logger = new ManageLogger(this)
     this.initconfig()
-    this.currentPicBedConfig = this.getPicBedConfig(this.currentPicBed)!
+    this.currentPicBedConfig = this.getPicBedConfig(this.currentPicBed) ?? {}
   }
 
   forAccount(id: string) {
