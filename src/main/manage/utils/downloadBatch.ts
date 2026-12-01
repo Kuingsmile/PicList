@@ -44,7 +44,10 @@ export async function scheduleDownloadBatch(
 ): Promise<boolean> {
   const store = UpDownTaskQueue.getInstance()
   const accountId = transferAccountId(config.provider, config.accountId)
-  const jobs = (config.fileArray as IStringKeyMap[]).map(item => {
+  const jobs: (boolean | Promise<boolean>)[] = []
+  const tasks: IDownloadTask[] = []
+  const queued = new Map<string, { id: string; item: IStringKeyMap; destination: DownloadDestination }>()
+  for (const item of config.fileArray as IStringKeyMap[]) {
     const id = config[retryDownloadId] ?? randomUUID()
     const sourceId = JSON.stringify([
       accountId,
@@ -70,15 +73,24 @@ export async function scheduleDownloadBatch(
       task.sourceFileName = fileName
     } catch (error) {
       const response = downloadError(error)
-      store.addDownloadTask({ ...task, status: 'failed', finishTime: new Date().toLocaleString(), response })
+      tasks.push({ ...task, status: 'failed', finishTime: new Date().toLocaleString(), response })
       logger.error(response)
-      return false
+      jobs.push(false)
+      continue
     }
     const identity = JSON.stringify([sourceId, task.targetFilePath])
     const existing = activeDownloads.get(identity)
-    if (existing) return existing
+    if (existing) {
+      jobs.push(existing)
+      continue
+    }
+    if (queued.has(identity)) continue
     rememberDownload(task, config, item)
-    store.addDownloadTask(task)
+    tasks.push(task)
+    queued.set(identity, { id, item, destination })
+  }
+  store.downloads.addMany(tasks)
+  for (const [identity, { id, item, destination }] of queued) {
     let result: Awaited<ReturnType<typeof downloadToFile>> | undefined
     let failure: ReturnType<typeof downloadError> | undefined
     const completion = transferScheduler
@@ -126,8 +138,8 @@ export async function scheduleDownloadBatch(
       .then(outcome => outcome.success)
       .finally(() => activeDownloads.delete(identity))
     activeDownloads.set(identity, completion)
-    return completion
-  })
+    jobs.push(completion)
+  }
   return (await Promise.all(jobs)).every(Boolean)
 }
 

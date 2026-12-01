@@ -19,10 +19,14 @@ class UpDownTaskQueue {
   private checkpoint = new TaskCheckpoint({
     file: path.join(dataDir(), 'UpDownTaskQueue.json'),
     decode: decodeManagementCheckpoint,
-    snapshot: () => ({
-      uploadTaskQueue: this.uploads.all().map(managementTaskMetadata),
-      downloadTaskQueue: this.downloads.all().map(managementTaskMetadata),
-    }),
+    snapshot: () => {
+      this.uploads.pruneHistory()
+      this.downloads.pruneHistory()
+      return {
+        uploadTaskQueue: this.uploads.all().map(managementTaskMetadata),
+        downloadTaskQueue: this.downloads.all().map(managementTaskMetadata),
+      }
+    },
     onError: () => console.error('Management task checkpoint unavailable'),
   })
 
@@ -43,9 +47,9 @@ class UpDownTaskQueue {
     return this.uploads.all()
   }
 
-  addUploadTask(task: IUploadTask) {
-    retainImportedFileForUpload(task.sourceFilePath, task.id)
-    this.uploads.add(task)
+  addUploadTasks(tasks: IUploadTask[]) {
+    for (const task of tasks) retainImportedFileForUpload(task.sourceFilePath, task.id)
+    this.uploads.addMany(tasks)
   }
 
   updateUploadTask(task: Partial<IUploadTask>) {
@@ -63,10 +67,6 @@ class UpDownTaskQueue {
 
   getAllDownloadTask() {
     return this.downloads.all()
-  }
-
-  addDownloadTask(task: IDownloadTask) {
-    this.downloads.add(task)
   }
 
   updateDownloadTask(task: Partial<IDownloadTask>) {

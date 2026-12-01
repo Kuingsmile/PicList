@@ -69,10 +69,16 @@ export class TransferTaskList<T extends IUploadTask | IDownloadTask> {
   }
 
   add(task: T) {
-    task.createdAt ??= Date.now()
-    this.tasks.set(task.id, task)
-    this.changed(task.id)
-    this.persist()
+    this.addMany([task])
+  }
+
+  addMany(tasks: T[]) {
+    for (const task of tasks) {
+      task.createdAt ??= Date.now()
+      this.tasks.set(task.id, task)
+      this.changed(task.id)
+    }
+    if (tasks.length) this.scheduleCheckpoint()
   }
 
   update(patch: Partial<T>) {
@@ -83,7 +89,7 @@ export class TransferTaskList<T extends IUploadTask | IDownloadTask> {
     Object.assign(task, patch)
     if (isTerminalManagementTask(task.status)) task.completedAt = Date.now()
     this.changed(task.id)
-    if (keys.some(isManagementMetadataKey)) this.persist()
+    if (keys.some(isManagementMetadataKey)) this.scheduleCheckpoint()
   }
 
   removeWhere(remove: (task: T) => boolean) {
@@ -108,10 +114,5 @@ export class TransferTaskList<T extends IUploadTask | IDownloadTask> {
       }
     }
     return true
-  }
-
-  private persist() {
-    this.pruneHistory()
-    this.scheduleCheckpoint()
   }
 }

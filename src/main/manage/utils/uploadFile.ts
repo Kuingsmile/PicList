@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream, type ReadStream, statSync } from 'node:fs'
+import { createReadStream, type ReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
 import path from 'node:path'
@@ -73,13 +74,21 @@ export async function scheduleUploadBatch(
 ): Promise<boolean> {
   const store = UpDownTaskQueue.getInstance()
   const accountId = transferAccountId(options.provider, config.accountId ?? options.account)
-  const promises = (config.fileArray as UploadFile[]).map(input => {
+  const promises: Promise<TransferOutcome>[] = []
+  const queued = new Map<string, { id: string; file: UploadFile }>()
+  const tasks: IUploadTask[] = []
+  for (const input of config.fileArray as UploadFile[]) {
     const file: UploadFile = { ...input, key: options.normalizeKey ? input.key.replace(/^\/+/, '') : input.key }
     const identity = `${accountId}:${hash([options.account, file.bucketName, file.region, file.githubBranch, file.key, path.resolve(file.filePath)])}`
     const existing = activeUploads.get(identity)
-    if (existing) return existing
+    if (existing) {
+      promises.push(existing)
+      continue
+    }
+    if (queued.has(identity)) continue
     const id = `${identity}:${randomUUID()}`
-    store.addUploadTask({
+    queued.set(identity, { id, file })
+    tasks.push({
       id,
       accountId: config.accountId ?? accountId,
       provider: options.provider,
@@ -91,61 +100,55 @@ export async function scheduleUploadBatch(
       targetFileBucket: file.bucketName,
       targetFileRegion: file.region,
     })
-    // Register the attempt before scheduling: even synchronous admission failures may settle immediately.
-    let resolve!: (outcome: TransferOutcome) => void
-    const promise = new Promise<TransferOutcome>(done => {
-      resolve = done
-    })
+  }
+  store.addUploadTasks(tasks)
+  for (const [identity, { id, file }] of queued) {
+    const promise = transferScheduler
+      .schedule({
+        kind: 'upload',
+        id,
+        accountId,
+        accountConcurrency: options.accountConcurrency,
+        signal: config.signal,
+        prepare: async () => {
+          const info = await stat(file.filePath)
+          if (!info.isFile()) throw new TransferError('unsupported')
+          file.fileSize = info.size
+        },
+        resources: limits => uploadResources(file, options, limits),
+        onStart: () => store.updateUploadTask({ id, status: 'uploading' }),
+        onCancel: () => store.updateUploadTask({ id, cancelRequested: true }),
+        run: async context => {
+          // The file may have changed while queued. Recheck before creating a stream or buffer.
+          const info = await stat(file.filePath).catch(() => {
+            throw new TransferError('file')
+          })
+          if (!info.isFile() || info.size !== file.fileSize) throw new TransferError('file')
+          context.signal.throwIfAborted()
+          await upload(file, {
+            ...context,
+            id,
+            progress: percent => {
+              if (!context.signal.aborted && Number.isFinite(percent)) {
+                store.updateUploadTask({ id, progress: Math.max(0, Math.min(99, Math.floor(percent))) })
+              }
+            },
+          })
+        },
+        onFinish: outcome => {
+          store.updateUploadTask({
+            id,
+            status: outcome.status,
+            progress: outcome.success ? 100 : 0,
+            response: outcome,
+            finishTime: new Date().toLocaleString(),
+          })
+        },
+      })
+      .finally(() => activeUploads.delete(identity))
     activeUploads.set(identity, promise)
-    let admittedSize: number | undefined
-    queueMicrotask(() => {
-      void transferScheduler
-        .schedule({
-          kind: 'upload',
-          id,
-          accountId,
-          accountConcurrency: options.accountConcurrency,
-          signal: config.signal,
-          resources: limits => {
-            if (admittedSize === undefined) {
-              const stat = statSync(file.filePath)
-              if (!stat.isFile()) throw new TransferError('unsupported')
-              file.fileSize = stat.size
-              admittedSize = stat.size
-            }
-            return uploadResources(file, options, limits)
-          },
-          onStart: () => store.updateUploadTask({ id, status: 'uploading' }),
-          onCancel: () => store.updateUploadTask({ id, cancelRequested: true }),
-          run: async context => {
-            // The file may have changed while queued. Recheck before creating a stream or buffer.
-            const stat = statSync(file.filePath)
-            if (!stat.isFile() || stat.size !== admittedSize) throw new TransferError('file')
-            await upload(file, {
-              ...context,
-              id,
-              progress: percent => {
-                if (!context.signal.aborted && Number.isFinite(percent)) {
-                  store.updateUploadTask({ id, progress: Math.max(0, Math.min(99, Math.floor(percent))) })
-                }
-              },
-            })
-          },
-          onFinish: outcome => {
-            activeUploads.delete(identity)
-            store.updateUploadTask({
-              id,
-              status: outcome.status,
-              progress: outcome.success ? 100 : 0,
-              response: outcome,
-              finishTime: new Date().toLocaleString(),
-            })
-          },
-        })
-        .then(resolve)
-    })
-    return promise
-  })
+    promises.push(promise)
+  }
   return (await Promise.all(promises)).every(result => result.success)
 }
 

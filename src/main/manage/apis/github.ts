@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import fs from 'fs-extra'
 import got from 'got'
 
 import type { BucketTextWrite } from '#/bucketText'
@@ -513,24 +514,39 @@ class GithubApi {
         normalizeKey: true,
         maxFileSize: 100 * MIB - 1,
         accountConcurrency: 1,
-        memory: file => file.fileSize * 6 + MIB,
       },
       async (file, { id, signal }) => {
         const { bucketName: repo, githubBranch: branch, key, filePath } = file
         if (shouldDelay) await delay(3000, undefined, { signal })
         shouldDelay = true
         const result = await gotUpload(instance, id, {
-          prepare: () => ({
-            url: this.contentsUrl(repo, key),
-            method: 'PUT',
-            body: JSON.stringify({
-              message: 'uploaded by PicList',
-              branch,
-              content: fs.readFileSync(filePath, { encoding: 'base64' }),
-            }),
-            headers: this.commonHeaders,
-            agent: this.agents,
-          }),
+          prepare: () => {
+            const url = this.contentsUrl(repo, key)
+            const metadata = JSON.stringify({ message: 'uploaded by PicList', branch })
+            const prefix = `${metadata.slice(0, -1)},"content":"`
+            const suffix = '"}'
+            async function* jsonBody() {
+              yield prefix
+              // The stream's base64 encoding carries partial triples across file chunks.
+              const input = createReadStream(filePath, { encoding: 'base64', signal })
+              for await (const chunk of input) {
+                if (input.bytesRead > file.fileSize) throw new TransferError('file')
+                yield chunk
+              }
+              if (input.bytesRead !== file.fileSize) throw new TransferError('file')
+              yield suffix
+            }
+            const body = Readable.from(jsonBody(), { objectMode: false })
+            const length = Buffer.byteLength(prefix) + 4 * Math.ceil(file.fileSize / 3) + suffix.length
+            return {
+              url,
+              method: 'PUT',
+              body,
+              source: body,
+              headers: { ...this.commonHeaders, 'content-type': 'application/json', 'content-length': String(length) },
+              agent: this.agents,
+            }
+          },
           validateResponse: (body, statusCode) =>
             (statusCode === 200 || statusCode === 201) &&
             isUploadResponseObject(body) &&
