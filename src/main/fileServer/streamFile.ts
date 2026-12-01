@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import mime from 'mime'
 
 /** Ignore unsupported units and multipart requests. A valid range outside the file gets a 416. */
-function singleByteRange(header: string | undefined, size: number) {
+export function singleByteRange(header: string | undefined, size: number) {
   const match = header?.match(/^bytes=(\d*)-(\d*)$/i)
   if (!match || (!match[1] && !match[2])) return
   const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]))

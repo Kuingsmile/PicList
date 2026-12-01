@@ -5,8 +5,18 @@
     :total="images.length"
     @retry="retryImage"
   />
+  <CustomModal
+    v-if="preview?.loading && preview.kind !== 'image'"
+    :visible="true"
+    width="26rem"
+    height="auto"
+    :title="fileName"
+    @update:visible="filePreview.close"
+  >
+    <p class="p-4">{{ t('pages.gallery.previewLoading') }}</p>
+  </CustomModal>
   <BucketTextPreview
-    v-if="preview && (preview.kind === 'markdown' || preview.kind === 'text')"
+    v-if="preview && !preview.loading && (preview.kind === 'markdown' || preview.kind === 'text')"
     :key="item?.key"
     :file-name="fileName"
     :preview="preview"

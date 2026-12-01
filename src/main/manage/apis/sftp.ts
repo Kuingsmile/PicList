@@ -1,13 +1,16 @@
 import { constants } from 'node:fs'
 import path from 'node:path'
-import { Writable } from 'node:stream'
+import { Readable } from 'node:stream'
+import { finished } from 'node:stream/promises'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
 import type { FileEntry } from 'ssh2'
 
 import { LISTING_PAGE_ITEMS } from '#/listing'
+import { audioExt, videoExt } from '#/mediaExtensions'
+import { singleByteRange } from '~/fileServer/streamFile'
 import type { ListingContext } from '~/manage/listingRequest'
-import { encodeObjectPath, formatError } from '~/manage/utils/common'
+import { encodeObjectPath, formatError, getFileMimeType } from '~/manage/utils/common'
 import { scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
 import { scheduleUploadBatch } from '~/manage/utils/uploadFile'
@@ -25,6 +28,9 @@ interface listDirResult {
   filename: string
   key: string
 }
+
+const MAX_PREVIEW_BYTES = 20 * 1024 * 1024
+const mediaExtensions = new Set([...audioExt, ...videoExt])
 
 // SFTP attributes are optional on the wire, even though ssh2's types mark them as required.
 const hasListingStats = (attrs: FileEntry['attrs']) =>
@@ -392,21 +398,65 @@ class SftpApi {
     return result
   }
 
-  async getFilePreview({ key }: { key: string }): Promise<Uint8Array> {
-    if (typeof key !== 'string' || !key || key.includes('\0')) throw new Error('Invalid SFTP preview key')
-    return this.withClient(async client => {
-      const chunks: Buffer[] = []
-      await client.getFileToStream(
-        await client.scopedPath(this.baseDir, key),
-        () =>
-          new Writable({
-            write(chunk: Buffer, _encoding, callback) {
-              chunks.push(chunk)
-              callback()
-            },
-          }),
-      )
-      return Buffer.concat(chunks)
+  getFilePreview(key: string, request: Request, signal: AbortSignal): Promise<Response> {
+    // Media headers must reach Chromium while withClient still owns the connection serving the body.
+    return new Promise((resolve, reject) => {
+      this.withClient(async client => {
+        const target = await client.scopedPath(this.baseDir, key)
+        const stats = await client.lstat(target)
+        if (!stats.isFile() || !Number.isSafeInteger(stats.size) || stats.size < 0) {
+          throw new Error('Expected a regular SFTP preview file with a known size')
+        }
+        const size = stats.size
+        const media = mediaExtensions.has(path.posix.extname(key).toLowerCase())
+        if (!media && size > MAX_PREVIEW_BYTES) return resolve(new Response(null, { status: 413 }))
+
+        const mime = getFileMimeType(key)
+        const headers = new Headers({
+          'Content-Type': /^(audio|video|image)\//.test(mime) ? mime : 'application/octet-stream',
+          'Content-Length': String(size),
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "sandbox; default-src 'none'",
+          'X-Content-Type-Options': 'nosniff',
+        })
+        if (media) headers.set('Accept-Ranges', 'bytes')
+        if (request.method === 'HEAD') return resolve(new Response(null, { headers }))
+        if (media) {
+          const range = request.headers.has('if-range')
+            ? undefined
+            : singleByteRange(request.headers.get('range') ?? undefined, size)
+          if (range === 'unsatisfiable') {
+            return resolve(new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } }))
+          }
+          if (!size) return resolve(new Response(null, { headers }))
+          if (range) {
+            headers.set('Content-Range', `bytes ${range.start}-${range.end}/${size}`)
+            headers.set('Content-Length', String(range.end - range.start + 1))
+          }
+          const input = await client.openPreviewStream(target, size, signal, range ?? { start: 0, end: size - 1 })
+          try {
+            const body = Readable.toWeb(input, {
+              strategy: { highWaterMark: 64 * 1024, size: chunk => chunk.byteLength },
+            })
+            resolve(new Response(body as ReadableStream<Uint8Array>, { status: range ? 206 : 200, headers }))
+            await finished(input, { signal, cleanup: true })
+          } finally {
+            input.destroy()
+          }
+          return
+        }
+
+        const input = await client.openPreviewStream(target, size, signal)
+        const bytes = new Uint8Array(size)
+        let offset = 0
+        for await (const chunk of input) {
+          if (chunk.length > bytes.length - offset) throw new Error('SFTP preview exceeds its declared size')
+          bytes.set(chunk, offset)
+          offset += chunk.length
+        }
+        if (offset !== size) throw new Error('SFTP preview file changed')
+        resolve(new Response(bytes, { headers }))
+      }, signal).catch(reject)
     })
   }
 

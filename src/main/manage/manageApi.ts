@@ -685,11 +685,10 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     }
   }
 
-  async getFilePreview(param: { key: string }): Promise<Uint8Array> {
+  async getFilePreview(key: string, request: Request, signal: AbortSignal): Promise<Response> {
     if (this.currentPicBedConfig?.picBedName !== 'sftp') throw new Error('Unsupported preview provider')
     const client = await this.createClient()
-    // Let the RPC boundary report failures without logging remote paths or credentials.
-    return client.getFilePreview(param)
+    return client.getFilePreview(key, request, AbortSignal.any([this.lifetime.signal, signal, request.signal]))
   }
 
   async getPreSignedUrl(param?: IStringKeyMap): Promise<string> {

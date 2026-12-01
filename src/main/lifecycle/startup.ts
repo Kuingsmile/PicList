@@ -16,6 +16,7 @@ import { IWindowList } from '~/constants'
 import { startFileServer } from '~/fileServer'
 import { startLocalFileServer } from '~/fileServer/localFileServer'
 import { initializeI18n } from '~/i18n'
+import { serveFilePreview, SFTP_PREVIEW_SCHEME } from '~/manage/filePreviewProtocol'
 import server from '~/server/index'
 import clipboardWatcher from '~/services/clipboardWatcher'
 import { configPaths, type IConfigStruct } from '~/utils/configPaths'
@@ -73,6 +74,7 @@ const initializeTray = (settings: StartupSettings, startMode: string) => {
 }
 
 export const initializeStartup = () => {
+  protocol.handle(SFTP_PREVIEW_SCHEME, serveFilePreview)
   protocol.handle('theme', request => {
     const absolutePath = path.join(themesDir(), new URL(request.url).pathname)
     return net.fetch(pathToFileURL(absolutePath).toString())

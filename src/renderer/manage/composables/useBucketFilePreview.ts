@@ -6,10 +6,10 @@ import useMessage from '@/composables/useMessage'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, BucketLocation } from '@/manage/types/bucket'
 import { type PreviewKind, type PreviewSource, webdavPreviewSource } from '@/manage/utils/filePreview'
-import { audioExt, videoExt } from '@/manage/utils/fileTypes'
 import { rendererIpc } from '@/services/rendererIpc'
 import { isBucketTextFile } from '#/bucketText'
 import { IRPCActionType } from '#/constants/rpcActions'
+import { audioExt, videoExt } from '#/mediaExtensions'
 import { getProviderCapabilities } from '#/providerCapabilities'
 
 export function useBucketFilePreview({
@@ -88,13 +88,22 @@ export function useBucketFilePreview({
       )
     } else if (provider === 'sftp' && !/^https?:\/\//i.test(item.url)) {
       const key = item.key
-      source.read = () => rendererIpc.triggerRPC<Uint8Array>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
+      source.showLoading = true
+      source.resolveUrl = async signal => {
+        const url = await rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_FILE_PREVIEW, alias, { key })
+        if (url) {
+          const cancel = () => rendererIpc.sendRPC(IRPCActionType.MANAGE_CANCEL_FILE_PREVIEW, url)
+          if (signal.aborted) cancel()
+          else signal.addEventListener('abort', cancel, { once: true })
+        }
+        return url
+      }
     } else if (
       (manageStore.config.settings.isUsePreSignedUrl && capabilities.supportsPresignedUrl) ||
       (provider === 'github' && configMap.value.bucketConfig.private)
     ) {
       const params = handleGetS3Config(item)
-      source.sign = () =>
+      source.resolveUrl = () =>
         rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_PRE_SIGNED_URL, alias, {
           ...params,
           reuseSignedUrl: true,

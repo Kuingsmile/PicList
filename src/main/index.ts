@@ -4,6 +4,7 @@ import { JSONStore, StoreError } from '@piclist/store'
 import { app, protocol } from 'electron'
 
 import { handleProcessError } from '~/lifecycle/errorHandler'
+import { SFTP_PREVIEW_SCHEME } from '~/manage/filePreviewProtocol'
 import { configPaths } from '~/utils/configPaths'
 
 function isGPUDisabled(): boolean {
@@ -21,6 +22,10 @@ if (app.requestSingleInstanceLock()) {
     protocol.registerSchemesAsPrivileged([
       { scheme: 'picgo', privileges: { secure: true, standard: true } },
       { scheme: 'theme', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+      {
+        scheme: SFTP_PREVIEW_SCHEME,
+        privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+      },
     ])
     if (isGPUDisabled()) app.disableHardwareAcceleration()
     if (process.platform === 'win32') app.setAppUserModelId('com.kuingsmile.piclist')

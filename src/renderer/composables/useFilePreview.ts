@@ -26,12 +26,11 @@ export function useFilePreview() {
     close()
     const request = new AbortController()
     controller = request
-    if (kind === 'image') preview.value = { kind, content: '', loading: true }
+    if (kind === 'image' || source.showLoading) preview.value = { kind, content: '', loading: true }
     try {
       const canSave = source.prepareSave ? await source.prepareSave().catch(() => false) : true
       if (request.signal.aborted) return
       const content = await loadFilePreview(kind, source, request.signal)
-      // RPCs cannot be cancelled; an older request must never reopen a preview.
       if (request.signal.aborted) return
       if (typeof content === 'string') {
         preview.value = { kind, content }
@@ -54,7 +53,7 @@ export function useFilePreview() {
 
   function visible(kind: PreviewKind) {
     return computed({
-      get: () => preview.value?.kind === kind,
+      get: () => preview.value?.kind === kind && !preview.value.loading,
       set: (value: boolean) => {
         if (!value && preview.value?.kind === kind) close()
       },

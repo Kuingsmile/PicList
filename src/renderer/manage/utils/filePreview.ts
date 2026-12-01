@@ -13,9 +13,10 @@ interface WebdavCredentials {
 export interface PreviewSource {
   url: string
   mimeType?: string
+  showLoading?: boolean
   prepareSave?: () => Promise<boolean>
   save?: (content: string, original: string) => Promise<boolean | undefined>
-  sign?: () => Promise<string | undefined>
+  resolveUrl?: (signal: AbortSignal) => Promise<string | undefined>
   read?: () => Promise<Uint8Array | undefined>
   webdav?: WebdavCredentials
 }
@@ -99,7 +100,7 @@ export async function loadFilePreview(kind: PreviewKind, source: PreviewSource, 
     if (!bytes) throw new Error('Failed to read preview content')
     blob = new Blob([new Uint8Array(bytes)], { type: source.mimeType })
   } else {
-    const url = source.sign ? await source.sign() : source.url
+    const url = source.resolveUrl ? await source.resolveUrl(signal) : source.url
     signal.throwIfAborted()
     if (!url || url === 'error') throw new Error('Failed to resolve preview URL')
     if (media && !source.webdav) return url

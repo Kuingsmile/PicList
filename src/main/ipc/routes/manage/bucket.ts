@@ -1,6 +1,7 @@
 import type { BucketTextTarget, BucketTextWrite } from '#/bucketText'
 import { IRPCActionType, IRPCType } from '~/constants'
 import getManageApi from '~/manage'
+import { cancelFilePreview, registerFilePreview } from '~/manage/filePreviewProtocol'
 
 export default [
   {
@@ -71,10 +72,19 @@ export default [
   },
   {
     action: IRPCActionType.MANAGE_GET_FILE_PREVIEW,
-    handler: async (_: IIPCEvent, args: [currentPicBed: string, param: { key: string }]) => {
-      return (await getManageApi(args[0])).getFilePreview(args[1])
+    handler: async (event: IIPCEvent, [alias, { key }]: [string, { key: string }]) => {
+      const frame = event.senderFrame
+      const api = await getManageApi(alias)
+      if (!frame || frame.detached || frame.isDestroyed()) throw new Error('Preview window closed')
+      return registerFilePreview(event.sender, api.signal, (request, signal) =>
+        api.getFilePreview(key, request, signal),
+      )
     },
     type: IRPCType.INVOKE,
+  },
+  {
+    action: IRPCActionType.MANAGE_CANCEL_FILE_PREVIEW,
+    handler: async (event: IIPCEvent, [url]: [string]) => cancelFilePreview(event.sender, url),
   },
   {
     action: IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE,

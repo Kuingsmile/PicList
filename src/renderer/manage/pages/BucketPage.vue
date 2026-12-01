@@ -658,6 +658,7 @@ onActivated(() => {
 
 onDeactivated(() => {
   tableActive.value = false
+  filePreview.close()
 })
 
 const isContentFullscreen = defineModel<boolean>('fullscreen', { default: false })

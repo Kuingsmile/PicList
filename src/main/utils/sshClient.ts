@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import type { Writable } from 'node:stream'
+import { addAbortSignal, type Writable } from 'node:stream'
 import { finished, pipeline } from 'node:stream/promises'
 
 import { type Config, NodeSSH, type SSHExecCommandResponse } from 'node-ssh-no-cpu-features'
@@ -140,6 +140,31 @@ class SSHClient {
     await this.transfer(sftp, () => this.requireClient().getFile(local, remote, sftp, { concurrency: 1 }))
   }
 
+  private openReadHandle(sftp: SFTP, remote: string) {
+    // Omit creation attributes. The bundled ssh2's default mode uses util.isDate, removed in Node 24.
+    return new Promise<Buffer>((resolve, reject) => {
+      sftp.open(remote, 'r', (error, handle) => (error ? reject(error) : resolve(handle)))
+    })
+  }
+
+  async openPreviewStream(remote: string, size: number, signal: AbortSignal, range?: { start: number; end: number }) {
+    const sftp = await this.getSftp()
+    signal.throwIfAborted()
+    const handle = await this.openReadHandle(sftp, remote)
+    try {
+      // The path may have changed between lstat and open. Check the handle before reading any bytes.
+      const stats = await new Promise<Stats>((resolve, reject) => {
+        sftp.fstat(handle, (error, stats) => (error ? reject(error) : resolve(stats)))
+      })
+      if (!stats.isFile() || stats.size !== size) throw new Error('SFTP preview file changed')
+      signal.throwIfAborted()
+      return addAbortSignal(signal, sftp.createReadStream(remote, { handle, ...range }))
+    } catch (error) {
+      if (this.isConnected) await new Promise<void>(resolve => sftp.close(handle, () => resolve()))
+      throw error
+    }
+  }
+
   async getFileToStream(remote: string, createWriteStream: () => Writable): Promise<void> {
     remote = remotePath(remote)
     const sftp = await this.getSftp()
@@ -147,11 +172,7 @@ class SSHClient {
     let input: ReturnType<SFTP['createReadStream']> | undefined
     let completed: Promise<void> | undefined
     try {
-      // Open read-only without creation attributes. The bundled ssh2 otherwise serializes a
-      // default file mode using util.isDate, which is unavailable in Node 24.
-      const handle = await new Promise<Buffer>((resolve, reject) => {
-        sftp.open(remote, 'r', (error, handle) => (error ? reject(error) : resolve(handle)))
-      })
+      const handle = await this.openReadHandle(sftp, remote)
       input = sftp.createReadStream(remote, { handle })
       completed = pipeline(input, output)
       await this.transfer(sftp, () => completed!)
