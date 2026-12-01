@@ -1,7 +1,6 @@
 import fs from 'fs-extra'
 
-// Preserve unchanged files so each launch does not rewrite the bundled themes
-// and clipboard helpers, especially when the data directory is on a slow disk.
+// Preserve unchanged files when refreshing bundled resources on startup.
 export async function copyBundledResources(source: string, destination: string): Promise<void> {
   await fs.copy(source, destination, {
     overwrite: true,
