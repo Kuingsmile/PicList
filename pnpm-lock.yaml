@@ -302,8 +302,8 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0
       piclist:
-        specifier: ^3.1.2
-        version: 3.1.2(@types/node@24.19.2)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
+        specifier: ^3.2.0
+        version: 3.2.0(@types/node@24.19.2)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       qiniu:
         specifier: 7.15.2
         version: 7.15.2
@@ -4515,8 +4515,8 @@ packages:
   performance-now@2.1.0:
     resolution: {integrity: sha512-7EAHlyLHI56VEIdK57uwHdHKIaAGbnXPiw0yWbarQZOKaKpvUIgW0jWRVLiatnM+XXlSwsanIBH/hzGMJulMow==}
 
-  piclist@3.1.2:
-    resolution: {integrity: sha512-xE+OT9x1MePjI2vftCqKmn7KJkEBOvyVtpFfsgMEGEEDvHTrkNzz3mmtSyoHNqF3H5lbdkj6CI+WNPPN564m8Q==}
+  piclist@3.2.0:
+    resolution: {integrity: sha512-cSipurFfI+HXVbxLqjSMlRnN4CjOcRxsxWJ1Xj4ro0IangiC5wlDicYOKox6Ng/Q2/xb89TRcTBfhPqJl3ZSAg==}
     engines: {node: ^24.15.0 || >=26.0.0}
     hasBin: true
     bundledDependencies:
@@ -9763,7 +9763,7 @@ snapshots:
 
   performance-now@2.1.0: {}
 
-  piclist@3.1.2(@types/node@24.19.2)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
+  piclist@3.2.0(@types/node@24.19.2)(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0):
     dependencies:
       '@aws-sdk/client-s3': 3.1175.0
       '@aws-sdk/lib-storage': 3.1175.0(@aws-sdk/client-s3@3.1175.0)

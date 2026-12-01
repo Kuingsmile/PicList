@@ -2,6 +2,8 @@ allowBuilds:
   esbuild: true
   ssh2-no-cpu-features: true
 # Electron packaging and the standalone npm runtime need a physical dependency tree.
+minimumReleaseAgeExclude:
+    - piclist@3.2.0
 nodeLinker: hoisted
 
 overrides:
