@@ -42,7 +42,7 @@ pnpm dev
 | `pnpm lint:style:check` / `pnpm lint:style`            | 检查 `src/` 下的样式 / 自动修复 Stylelint 问题。 |
 | `pnpm lint:style:themes`                               | 检查 `resources/theme/*.css`，**会自动修复文件**。                                       |
 | `pnpm prepare`                                         | 下载主题并安装 Husky 钩子。                                                              |
-| `pnpm prepare:7za`                                     | 按当前 Node 架构下载 Windows 构建所需的 `resources/7za.exe`。                            |
+| `pnpm prepare:7za`                                     | 可选：预先下载并校验 Windows x64 和 ARM64 便携版所用的 7-Zip 解压工具。                   |
 | `pnpm prepare:plugin-runtime`                          | 为当前平台和架构准备实验性内置 npm 运行时。                                              |
 | `pnpm postinstall` / `pnpm postuninstall`              | 安装原生依赖。`postinstall` 还会下载 Electron 可执行文件。                                       |
 | `pnpm cz`                                              | 打开配置好的 czg 提交向导。                                                             |
@@ -99,7 +99,6 @@ Sharp 记录了 [Linux/Electron GLib 冲突](https://sharp.pixelplumbing.com/ins
 例如，在已安装所需 C++ 工具的 Windows 上执行：
 
 ```bash
-pnpm prepare:7za
 pnpm build:win nsis --x64 --publish never
 ```
 

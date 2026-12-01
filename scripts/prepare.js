@@ -1,44 +1,24 @@
-import { randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
 import AdmZip from 'adm-zip'
+import { downloadBuilderToolset } from 'app-builder-lib/out/util/electronGet.js'
 import axios from 'axios'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const resourcesDir = path.join(root, 'resources')
 const downloadTimeout = 120_000
 
-export async function downloadFile(url, targetPath) {
-  await mkdir(path.dirname(targetPath), { recursive: true })
-  const temporaryPath = `${targetPath}.${randomUUID()}.tmp`
-
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(downloadTimeout) })
-    if (!response.ok) {
-      await response.body?.cancel()
-      throw new Error(`Download failed for ${path.basename(targetPath)} (${response.status} ${response.statusText})`)
-    }
-    if (!response.body) throw new Error(`Empty download for ${path.basename(targetPath)}`)
-
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(temporaryPath, { flags: 'wx' }))
-    if ((await stat(temporaryPath)).size === 0) throw new Error(`Empty download for ${path.basename(targetPath)}`)
-    await rename(temporaryPath, targetPath)
-    console.log(`[INFO]: download finished ${path.basename(targetPath)}`)
-  } finally {
-    await rm(temporaryPath, { force: true })
-  }
-}
-
-async function resolve7zip() {
-  const url = `https://github.com/develar/7zip-bin/raw/master/win/${process.arch}/7za.exe`
-  await downloadFile(url, path.join(resourcesDir, '7za.exe'))
-  console.log('[INFO]: 7za.exe finished')
-  return true
+// The official Extra archive contains both Windows architectures and their redistribution license.
+export function resolve7zip() {
+  const version = '26.06'
+  const filename = `7z${version.replace('.', '')}-extra.7z`
+  return downloadBuilderToolset({
+    releaseName: `7zip-extra-${version}`,
+    overrideUrl: `https://github.com/ip7z/7zip/releases/download/${version}`,
+    filenameWithExt: filename,
+    checksums: { [filename]: '396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104' },
+  })
 }
 
 async function fetchThemes() {

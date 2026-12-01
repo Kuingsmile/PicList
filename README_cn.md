@@ -173,7 +173,7 @@ pnpm preview
 
 安装时会下载 Electron 和主题、安装 Husky 钩子并处理原生依赖。开发服务器固定使用 `127.0.0.1:30303`。
 
-`pnpm build` 使用 electron-builder 打包，`pnpm build:win`、`pnpm build:mac`、`pnpm build:linux` 选择平台。请先按贡献指南准备对应工具链；Windows 还需运行 `pnpm prepare:7za`。编译产物位于 `out/`，安装包和压缩包位于 `dist_electron/`。
+`pnpm build` 使用 electron-builder 打包，`pnpm build:win`、`pnpm build:mac`、`pnpm build:linux` 选择平台。请先按贡献指南准备对应工具链。Windows 便携版压缩包会自动包含与目标架构匹配的 7-Zip 解压工具。编译产物位于 `out/`，安装包和压缩包位于 `dist_electron/`。
 
 ## 🔗 相关项目
 

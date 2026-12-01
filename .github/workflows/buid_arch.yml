@@ -118,10 +118,6 @@ jobs:
         shell: bash
         run: pnpm install --frozen-lockfile
 
-      - name: Prepare portable resources
-        if: contains(matrix.formats, 'zip') || contains(matrix.formats, '7z')
-        run: pnpm run prepare:7za
-
       - name: Compile app once for this OS and architecture
         run: pnpm build:app
 

@@ -27,7 +27,7 @@ module.exports = {
     '**/node_modules/@resvg/**',
     'resources/**',
   ],
-  files: ['out/**/*', 'resources/**', 'package.json', '!**/node_modules/typescript{,/**}'],
+  files: ['out/**/*', 'resources/**', '!resources/7za.exe', 'package.json', '!**/node_modules/typescript{,/**}'],
   extraResources: [
     {
       from: 'build/plugin-runtime/${os}-${arch}',

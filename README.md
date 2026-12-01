@@ -173,7 +173,7 @@ pnpm preview
 
 Installation downloads Electron and the themes, installs Husky hooks, and prepares native dependencies. The development server uses the fixed address `127.0.0.1:30303`.
 
-`pnpm build` packages with electron-builder; `pnpm build:win`, `pnpm build:mac`, and `pnpm build:linux` select a platform. Follow the contributor guide's platform prerequisites first; Windows also needs `pnpm prepare:7za`. Compiled output goes to `out/` and packaged artifacts to `dist_electron/`.
+`pnpm build` packages with electron-builder. `pnpm build:win`, `pnpm build:mac`, and `pnpm build:linux` select a platform. Follow the contributor guide's platform prerequisites first. Windows portable archives automatically include the 7-Zip extractor for their target architecture. Compiled output goes to `out/` and packaged artifacts to `dist_electron/`.
 
 ## 🔗 Related Projects
 

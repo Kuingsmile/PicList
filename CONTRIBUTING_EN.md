@@ -42,7 +42,7 @@ During installation, `postinstall` downloads the Electron executable used by ele
 | `pnpm lint:style:check` / `pnpm lint:style`            | Check styles under `src/` / apply Stylelint fixes. |
 | `pnpm lint:style:themes`                               | Run Stylelint on `resources/theme/*.css` **with automatic fixes**.                                                   |
 | `pnpm prepare`                                         | Download themes and install Husky hooks.                                                                       |
-| `pnpm prepare:7za`                                     | Download `resources/7za.exe` for the current Node architecture for Windows builds.                                   |
+| `pnpm prepare:7za`                                     | Optionally prefetch the verified 7-Zip extractors for Windows x64 and ARM64 portable archives.                        |
 | `pnpm prepare:plugin-runtime`                          | Stage the experimental bundled npm runtime for the current platform and architecture.                                |
 | `pnpm postinstall` / `pnpm postuninstall`              | Prepare native dependencies. `postinstall` also installs the Electron executable.                                         |
 | `pnpm cz`                                              | Open the configured czg commit prompt.                                                                              |
@@ -103,7 +103,6 @@ Windows builds default to the host architecture and produce NSIS, ZIP, and 7z ar
 For example, on Windows with the required C++ tools installed:
 
 ```bash
-pnpm prepare:7za
 pnpm build:win nsis --x64 --publish never
 ```
 
