@@ -1,6 +1,5 @@
 import path from 'node:path'
 import type { Readable } from 'node:stream'
-import { fileURLToPath } from 'node:url'
 
 import { defaultDir, exeDir, exePath, isPortable } from '@core/datastore/dirs'
 import logger from '@core/picgo/logger'
@@ -29,7 +28,6 @@ import {
   validatePortablePayload,
 } from '~/utils/portableUpdate'
 
-const dirname = path.dirname(fileURLToPath(import.meta.url))
 const RELEASE_URL = 'https://release.piclist.cn'
 const UPDATE_URL = `${RELEASE_URL}/latest`
 const MAX_CHANGELOG_LENGTH = 8000
@@ -42,6 +40,7 @@ type UpdateNotification =
 let portableUpdate: PortableUpdate | undefined
 let checkingPortableUpdate = false
 let downloadingPortableUpdate = false
+let pendingPortableStage: string | undefined
 let autoUpdaterConfigured = false
 let updateNotificationId = 0
 let availableVersion: string | undefined
@@ -149,7 +148,7 @@ export function setupAutoUpdater(): void {
 }
 
 export async function checkUpdateAndNotify(): Promise<void> {
-  if (checkingPortableUpdate || downloadingPortableUpdate) return
+  if (checkingPortableUpdate || downloadingPortableUpdate || pendingPortableStage) return
   checkingPortableUpdate = true
   // A failed check or an ineligible release must never leave an old selection active.
   portableUpdate = undefined
@@ -213,11 +212,53 @@ export async function downloadUpdate(): Promise<void> {
   }
 }
 
+async function discardPortableStage(stage: string): Promise<void> {
+  try {
+    await fs.remove(stage)
+  } catch {
+    logger.error('Could not remove the portable update stage')
+  }
+}
+
+async function failPortableUpdate(stage?: string): Promise<void> {
+  if (stage) await discardPortableStage(stage)
+  logger.error('Portable update failed; the current installation has been preserved')
+  showUpdateError(portableUpdate?.version)
+}
+
+function quitForPortableUpdate(stage: string): void {
+  pendingPortableStage = stage
+  const editor = windowManager.get(IWindowList.SETTING_WINDOW)?.webContents
+  editor?.once('will-prevent-unload', event => {
+    // The settings window's dialog handler has already overridden the veto if the user chose Discard.
+    if (event.defaultPrevented || pendingPortableStage !== stage) return
+    pendingPortableStage = undefined
+    void discardPortableStage(stage)
+    windowManager.get(IWindowList.UPDATE_WINDOW)?.close()
+  })
+  app.quit()
+}
+
+/** Called from will-quit, after every window has accepted the quit and before shutdown. */
+export async function preparePortableInstallerForQuit(): Promise<boolean> {
+  const stage = pendingPortableStage
+  if (!stage) return true
+  try {
+    await startPortableInstaller(stage)
+    await fs.writeFile(path.join(stage, 'install-authorized'), '')
+  } catch {
+    await failPortableUpdate(stage)
+    pendingPortableStage = undefined
+    return false
+  }
+  logger.info('Portable installer is ready for application exit')
+  return true
+}
+
 export async function downloadAndInstallUpdate(): Promise<void> {
-  if (checkingPortableUpdate || downloadingPortableUpdate) return
+  if (checkingPortableUpdate || downloadingPortableUpdate || pendingPortableStage) return
   downloadingPortableUpdate = true
   let stage: string | undefined
-  let installerStarted = false
   try {
     const update = selectPortableUpdate(portableUpdate, pkg.version, process.platform, process.arch)
     if (!update) throw new Error('No newer portable update selected')
@@ -247,7 +288,9 @@ export async function downloadAndInstallUpdate(): Promise<void> {
     await downloadPortableArchive(download.data, archive, expected, percent => {
       progressHandler({ percent })
     })
-    const resourcesDir = path.join(dirname, '../../resources').replace('app.asar', 'app.asar.unpacked')
+    const resourcesDir = app.isPackaged
+      ? path.join(process.resourcesPath, 'app.asar.unpacked', 'resources')
+      : path.join(app.getAppPath(), 'resources')
     const extractor = path.join(stage, '7za.exe')
     await fs.copyFile(path.join(resourcesDir, '7za.exe'), extractor)
     const payload = path.join(stage, 'payload')
@@ -259,23 +302,11 @@ export async function downloadAndInstallUpdate(): Promise<void> {
       executableName: path.basename(exePath()),
       processId: process.pid,
     })
-    await startPortableInstaller(stage)
-    await fs.writeFile(path.join(stage, 'install-authorized'), '')
-    installerStarted = true
-    logger.info('Portable update staged; installer is waiting for application exit')
-    app.quit()
+    quitForPortableUpdate(stage)
   } catch {
-    // Once the helper owns the stage, its backup and journal must survive failures.
-    if (stage && !installerStarted) {
-      try {
-        await fs.remove(stage)
-      } catch {
-        logger.error('Could not remove the failed portable update stage')
-      }
-    }
-    logger.error('Portable update failed; the current installation has been preserved')
-    showUpdateError(portableUpdate?.version)
+    pendingPortableStage = undefined
+    await failPortableUpdate(stage)
   } finally {
-    if (!installerStarted) downloadingPortableUpdate = false
+    downloadingPortableUpdate = false
   }
 }

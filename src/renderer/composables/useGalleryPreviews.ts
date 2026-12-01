@@ -192,11 +192,7 @@ export function useGalleryPreviews({
     return true
   }
 
-  watch(isAlwaysForceReload, () => {
-    cacheBustToken.value = Date.now()
-    invalidateJxlPreviewCache()
-    syncVisibleDisplayImageSources()
-  })
+  watch(isAlwaysForceReload, resetPreviews)
 
   watch(galleryItemsByKey, () => {
     for (const state of [imageLoadStates, imageErrorStates]) {
@@ -212,10 +208,21 @@ export function useGalleryPreviews({
       for (const key of Object.keys(state)) delete state[key]
     }
   }
+
   function resetPreviews() {
-    if (isAlwaysForceReload.value) cacheBustToken.value = Date.now()
-    invalidateJxlPreviewCache()
+    const loadedSources = Object.entries(displayImageSources).filter(
+      ([key]) => imageLoadStates[key] && !imageErrorStates[key],
+    )
+    if (isAlwaysForceReload.value) cacheBustToken.value = Math.max(Date.now(), cacheBustToken.value + 1)
+    clearPreviews()
+    syncVisibleDisplayImageSources()
+
+    // A mounted image with the same src won't emit another load event.
+    for (const [key, src] of loadedSources) {
+      if (displayImageSources[key] === src) imageLoadStates[key] = true
+    }
   }
+
   return {
     imageLoadStates,
     displayImageSources,

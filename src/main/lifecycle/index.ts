@@ -14,7 +14,7 @@ import busEventList from '~/events/busEventList'
 import { stopFileServer } from '~/fileServer'
 import { stopLocalFileServer } from '~/fileServer/localFileServer'
 import rpcServer from '~/ipc'
-import { setupAutoUpdater } from '~/lifecycle/autoUpdater'
+import { preparePortableInstallerForQuit, setupAutoUpdater } from '~/lifecycle/autoUpdater'
 import fixPath from '~/lifecycle/fixPath'
 import { handleStartUpFiles, initializeStartup } from '~/lifecycle/startup'
 import { destroyManageClients } from '~/manage'
@@ -195,11 +195,19 @@ class LifeCycle {
     app.on('window-all-closed', () => {})
 
     // Keep services available until every window has accepted the quit.
-    app.on('will-quit', event => {
+    app.on('will-quit', async event => {
       event.preventDefault()
       if (this.#quitting) return
       this.#quitting = true
-      void this.#shutdown().finally(() => app.exit(0))
+      if (!(await preparePortableInstallerForQuit())) {
+        this.#quitting = false
+        return
+      }
+      try {
+        await this.#shutdown()
+      } finally {
+        app.exit(0)
+      }
     })
 
     // Exit cleanly on request from the development parent process.
