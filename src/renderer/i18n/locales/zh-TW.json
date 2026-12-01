@@ -39,6 +39,7 @@
       "overwriteUrls": "允許重複 URL 並更新選取的記錄",
       "policy": "衝突策略",
       "preview": "預覽變更",
+      "previewExpired": "此預覽已過期。請重新建立預覽以繼續。",
       "previewFailed": "無法建立預覽。請檢查儲存服務和所選項目後重試。",
       "ready": "就緒",
       "refresh": "重新整理結果",

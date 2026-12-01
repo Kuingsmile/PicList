@@ -3,6 +3,7 @@ import https from 'node:https'
 
 import {
   _Object,
+  type Bucket,
   BucketLocationConstraint,
   ChecksumAlgorithm,
   CommonPrefix,
@@ -352,16 +353,30 @@ class S3plistApi {
         return { fullList: [], success: true }
       }
       const client = this.createS3Client(this.baseOptions)
-      const data = await client.send(new ListBucketsCommand({}))
-      if (data.$metadata.httpStatusCode !== 200) {
-        this.logParam(data, 'getBucketList')
-        return { fullList: [], success: false }
+      let buckets: Bucket[]
+      try {
+        const data = await client.send(new ListBucketsCommand({}))
+        if (data.$metadata.httpStatusCode !== 200) {
+          this.logParam(data, 'getBucketList')
+          return { fullList: [], success: false }
+        }
+        buckets = data.Buckets ?? []
+      } catch (error) {
+        const details = error as { Code?: string; code?: string; name?: string } | null
+        if ((details?.Code || details?.code || details?.name) !== 'AccessDenied') throw error
+        // Bucket-scoped credentials can list objects even when account-wide discovery is denied.
+        const names = this.bucketName
+          .split(',')
+          .map(name => name.trim())
+          .filter(Boolean)
+        if (!names.length) throw error
+        buckets = Array.from(new Set(names), Name => ({ Name }))
       }
 
       const endpoint = (this.baseOptions.endpoint as string) || ''
-      const configuredRegion = this.region || (endpoint.includes('cloudflarestorage') ? 'auto' : '')
+      const configuredRegion = this.region || (endpoint.toLowerCase().includes('cloudflarestorage') ? 'auto' : '')
       const fullList = []
-      for (const bucket of data.Buckets ?? []) {
+      for (const bucket of buckets) {
         const location = configuredRegion || (await this.getBucketRegion(client, bucket.Name))
         fullList.push({ Name: bucket.Name, CreationDate: bucket.CreationDate, Location: location })
       }

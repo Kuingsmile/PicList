@@ -1,12 +1,14 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useMessage } from '@/composables/useMessage'
 import { rendererIpc } from '@/services/rendererIpc'
 import type { BulkPolicy, BulkSnapshot } from '#/bulkChanges'
 import { IRPCActionType } from '#/constants/rpcActions'
 
 export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<void>) {
   const { t } = useI18n()
+  const message = useMessage()
   const snapshot = shallowRef<BulkSnapshot>()
   const visible = ref(false)
   const building = ref(false)
@@ -25,7 +27,7 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     try {
       await rendererIpc.triggerRPC(IRPCActionType.BULK_CHANGES_DISCARD, id, true)
     } catch {
-      // The main process also releases this window's sessions when it is destroyed.
+      // The main process also cleans up abandoned previews.
     }
   }
 
@@ -54,11 +56,18 @@ export function useBulkChanges(afterRun: (snapshot: BulkSnapshot) => Promise<voi
     if (!snapshot.value || disposed || discarding.value) return
     const request = ++statusRequest
     try {
-      const result = await rendererIpc.triggerRPC<BulkSnapshot>(
+      const result = await rendererIpc.triggerRPC<BulkSnapshot | null>(
         IRPCActionType.BULK_CHANGES_STATUS,
         snapshot.value.plan.id,
       )
       if (request !== statusRequest || disposed) return
+      if (result === null) {
+        snapshot.value = undefined
+        visible.value = false
+        uncertain.value = false
+        message.warning(t('common.bulk.previewExpired'))
+        return
+      }
       if (result?.committed) error.value = ''
       await accept(result)
     } catch {

@@ -39,6 +39,7 @@
       "overwriteUrls": "Allow duplicate URLs and update selected records",
       "policy": "Conflict policy",
       "preview": "Preview changes",
+      "previewExpired": "This preview has expired. Create a new preview to continue.",
       "previewFailed": "The preview could not be created. Check the provider and selection, then try again.",
       "ready": "Ready",
       "refresh": "Refresh results",
