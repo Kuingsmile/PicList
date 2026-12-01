@@ -1,3 +1,6 @@
+import coerce from 'semver/functions/coerce'
+import gt from 'semver/functions/gt'
+import valid from 'semver/functions/valid'
 import { computed, onBeforeMount, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -20,6 +23,11 @@ import {
 import { IRPCActionType } from '#/constants/rpcActions'
 
 import { usePluginRegistry } from './usePluginRegistry'
+
+function parsePluginVersion(version: string | number) {
+  return valid(String(version)) ?? coerce(version, { includePrerelease: true })
+}
+
 export function usePlugins() {
   const { t } = useI18n()
   const { confirm } = useConfirm()
@@ -34,29 +42,37 @@ export function usePlugins() {
 
   const dialogVisible = ref(false)
 
-  const pluginNameList = ref<string[]>([])
+  const installedPluginNames = ref(new Set<string>())
 
   const loading = ref(true)
 
   const needReload = ref(false)
 
   const experimentalBundledNpm = ref(false)
-  const registry = usePluginRegistry({ pluginNameList })
-  const { latestVersionMap, markInstalled, setInstalling, queuePluginMetadata } = registry
+  const registry = usePluginRegistry({ installedPluginNames })
+  const { latestVersionMap, installingPlugins, queuePluginMetadata } = registry
 
-  const updatablePlugins = computed(() =>
-    pluginList.value.filter(item => {
-      const latest = latestVersionMap[item.fullName]
-      return !!latest && latest !== String(item.version)
-    }),
-  )
+  const availableUpdates = computed(() => {
+    const updates = new Map<string, string>()
+    for (const { fullName, version } of pluginList.value) {
+      const latest = latestVersionMap[fullName]
+      if (!latest) continue
+      const candidate = parsePluginVersion(latest)
+      const installed = parsePluginVersion(version)
+      if (candidate && installed && gt(candidate, installed)) updates.set(fullName, latest)
+    }
+    return updates
+  })
   async function saveBundledNpmSetting(enabled: boolean) {
     await saveConfig(configPaths.settings.experimentalBundledNpm, enabled)
   }
 
-  // Sent when any plugin task ends, including failed ones that never report PICGO_HANDLE_PLUGIN_DONE.
-  function hideLoadingHandler() {
+  function hideLoadingHandler(installName?: string) {
     loading.value = false
+    if (installName) {
+      installingPlugins.delete(installName)
+      return
+    }
     pluginList.value.forEach(item => {
       item.ing = false
     })
@@ -72,17 +88,17 @@ export function usePlugins() {
   }
 
   function pluginListHandler(list: IPicGoPlugin[]) {
-    pluginNameList.value = list.map(item => item.fullName)
+    installedPluginNames.value = new Set(list.map(item => item.fullName))
     pluginList.value = list
     loading.value = false
-    markInstalled()
     queuePluginMetadata(list)
   }
 
   function installPluginHandler({ success, body }: { success: boolean; body: string }) {
     loading.value = false
-    setInstalling(body, false, success)
+    installingPlugins.delete(body)
     if (success) {
+      installedPluginNames.value.add(body)
       getPluginList()
       updatePicBeds()
     }
@@ -90,13 +106,12 @@ export function usePlugins() {
 
   function updateSuccessHandler(plugin: string) {
     loading.value = false
-    pluginList.value.forEach(item => {
-      if (item.fullName === plugin) {
-        item.ing = false
-        item.hasInstall = true
-      }
-      updatePicBeds()
-    })
+    const item = pluginList.value.find(item => item.fullName === plugin)
+    if (item) {
+      item.ing = false
+      item.hasInstall = true
+    }
+    updatePicBeds()
     handleReload()
     getPluginList()
   }
@@ -116,8 +131,7 @@ export function usePlugins() {
       }
       return item.fullName !== plugin
     })
-    pluginNameList.value = pluginNameList.value.filter(item => item !== plugin)
-    markInstalled()
+    installedPluginNames.value.delete(plugin)
   }
 
   function picgoConfigPluginHandler(
@@ -149,7 +163,7 @@ export function usePlugins() {
   }
 
   async function buildContextMenu(plugin: IPicGoPlugin) {
-    rendererIpc.sendRPC(IRPCActionType.SHOW_PLUGIN_PAGE_MENU, plugin)
+    rendererIpc.sendRPC(IRPCActionType.SHOW_PLUGIN_PAGE_MENU, plugin, availableUpdates.value.has(plugin.fullName))
   }
 
   function getPluginList() {
@@ -157,21 +171,32 @@ export function usePlugins() {
   }
 
   async function installPlugin(item: IPicGoPlugin) {
-    if (!item.gui) {
-      const proceed = await confirm({
-        title: t('pages.plugin.cliOnlyTitle', { name: item.name }),
-        message: t('pages.plugin.notGuiImplement'),
-        type: 'warning',
-        confirmButtonText: t('pages.plugin.install'),
-        cancelButtonText: t('common.cancel'),
-      })
-      if (!proceed) return
+    const { fullName } = item
+    if (installingPlugins.has(fullName) || installedPluginNames.value.has(fullName)) return
+    installingPlugins.add(fullName)
+    try {
+      if (!item.gui) {
+        const proceed = await confirm({
+          title: t('pages.plugin.cliOnlyTitle', { name: item.name }),
+          message: t('pages.plugin.notGuiImplement'),
+          type: 'warning',
+          confirmButtonText: t('pages.plugin.install'),
+          cancelButtonText: t('common.cancel'),
+        })
+        if (!proceed) {
+          installingPlugins.delete(fullName)
+          return
+        }
+      }
+      rendererIpc.sendRPC(IRPCActionType.PLUGIN_INSTALL, fullName)
+    } catch (error) {
+      installingPlugins.delete(fullName)
+      throw error
     }
-    setInstalling(item.fullName, true)
-    rendererIpc.sendRPC(IRPCActionType.PLUGIN_INSTALL, item.fullName)
   }
 
   function updatePlugin(item: IPicGoPlugin) {
+    if (item.ing || !availableUpdates.value.has(item.fullName)) return
     item.ing = true
     rendererIpc.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, [item.fullName])
   }
@@ -234,11 +259,15 @@ export function usePlugins() {
   }
 
   function handleUpdateAllPlugin() {
-    if (pluginNameList.value.length === 0) return
-    pluginList.value.forEach(item => {
+    const updates = pluginList.value.filter(item => !item.ing && availableUpdates.value.has(item.fullName))
+    if (updates.length === 0) return
+    updates.forEach(item => {
       item.ing = true
     })
-    rendererIpc.sendRPC(IRPCActionType.PLUGIN_UPDATE_ALL, pluginNameList.value)
+    rendererIpc.sendRPC(
+      IRPCActionType.PLUGIN_UPDATE_ALL,
+      updates.map(item => item.fullName),
+    )
   }
   let subscriptions: (() => void)[] = []
   onBeforeMount(async () => {
@@ -271,7 +300,7 @@ export function usePlugins() {
     needReload,
     experimentalBundledNpm,
     saveBundledNpmSetting,
-    updatablePlugins,
+    availableUpdates,
     buildContextMenu,
     getPluginList,
     installPlugin,

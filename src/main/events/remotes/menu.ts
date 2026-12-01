@@ -253,7 +253,7 @@ const handleRestoreState = (item: string, name: string): void => {
   }
 }
 
-const buildPluginPageMenu = (plugin: IPicGoPlugin) => {
+const buildPluginPageMenu = (plugin: IPicGoPlugin, hasUpdate: boolean) => {
   const menu = [
     {
       label: t('main.menu.enablePlugin'),
@@ -296,6 +296,7 @@ const buildPluginPageMenu = (plugin: IPicGoPlugin) => {
     },
     {
       label: t('main.menu.updatePlugin'),
+      enabled: hasUpdate && !plugin.ing,
       click() {
         const window = windowManager.get(IWindowList.SETTING_WINDOW)
         window?.webContents?.send(PICGO_HANDLE_PLUGIN_ING, plugin.fullName)

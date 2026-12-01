@@ -166,7 +166,7 @@ export function scheduleHttpDownloads(
             signal,
             headers: request.headers,
             agent: request.agent,
-            timeout: { socket: 6000 },
+            timeout: { lookup: 30000, connect: 30000, socket: 60000 },
             retry: { limit: 0 },
           })
           input.on('downloadProgress', value => progress(value.percent * 100))

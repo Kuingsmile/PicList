@@ -189,6 +189,7 @@
 
 <script lang="ts" setup>
 import { CircleAlert, RefreshCw } from '@lucide/vue'
+import dayjs from 'dayjs'
 import { cloneDeep, union } from 'lodash-es'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -385,19 +386,8 @@ async function handleConfig(val: IPicGoPluginConfig[]) {
     if (version !== loadVersion) return
     for (const key of Object.keys(ruleForm)) delete ruleForm[key]
     for (const key of Object.keys(validationErrors)) delete validationErrors[key]
-    Object.assign(ruleForm, config)
-    configList.value = cloneDeep(val).map(item => {
-      let defaultValue = item.default !== undefined ? item.default : item.type === 'checkbox' ? [] : null
-      if (item.type === 'checkbox') {
-        const defaults = item.choices?.filter((i: any) => i.checked).map((i: any) => i.value) || []
-        defaultValue = union(Array.isArray(defaultValue) ? defaultValue : [], defaults)
-      }
-      if (config[item.name] !== undefined) {
-        defaultValue = config[item.name]
-      }
-      ruleForm[item.name] = item.type === 'confirm' ? enforceBoolean(defaultValue) : defaultValue
-      return item
-    })
+    configList.value = cloneDeep(val)
+    applyFormValues(config, configList.value)
     pristineSnapshot.value = JSON.stringify(ruleForm)
     hasLoaded.value = true
   } catch {
@@ -405,6 +395,36 @@ async function handleConfig(val: IPicGoPluginConfig[]) {
   } finally {
     if (version === loadVersion) isLoading.value = false
   }
+}
+
+function applyFormValues(values: IStringKeyMap, schema: IPicGoPluginConfig[]) {
+  const fields = new Map(schema.map(field => [field.name, field]))
+  const next = { ...values }
+  for (const item of configList.value) {
+    let value = next[item.name]
+    if (value === undefined) {
+      const field = fields.get(item.name)
+      value = field?.default ?? null
+      if (item.type === 'checkbox') {
+        const checked = field?.choices?.filter((choice: any) => choice.checked).map(choice => choice.value)
+        value = union(Array.isArray(value) ? value : [], checked)
+      }
+    }
+    next[item.name] = item.type === 'confirm' ? enforceBoolean(value) : value
+  }
+  for (const [key, value] of Object.entries(next)) {
+    ruleForm[key] = value
+    clearFieldError(key)
+  }
+}
+
+function importConfig(config: IUploaderConfigListItem, schema: IPicGoPluginConfig[]) {
+  const { _id, _configName, _updatedAt, _createdAt, ...settings } = config
+  const name = ruleForm._configName
+  if (!$route.params.configId || typeof name !== 'string' || !name.trim()) {
+    settings._configName = dayjs().format('YYYYMMDDHHmmss')
+  }
+  applyFormValues(settings, schema)
 }
 
 async function getCurConfigFormData() {
@@ -431,6 +451,7 @@ function updateRuleForm(key: string, value: any) {
 onBeforeUnmount(() => loadVersion++)
 
 defineExpose({
+  importConfig,
   showNameConflict,
   updateRuleForm,
   validate,

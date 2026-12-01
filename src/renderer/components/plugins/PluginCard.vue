@@ -101,8 +101,8 @@
         </span>
         <div class="ml-auto flex items-center gap-1.5">
           <CustomButton
-            v-if="hasUpdate"
-            v-tooltip="t('pages.plugin.updateTo', { version: latestVersion })"
+            v-if="updateVersion"
+            v-tooltip="t('pages.plugin.updateTo', { version: updateVersion })"
             class="h-[32px] px-3! py-0!"
             :icon="ArrowUpCircle"
             :disabled="item.ing"
@@ -137,9 +137,9 @@ import { IRPCActionType } from '#/constants/rpcActions'
 const {
   item,
   installMode = false,
-  latestVersion = '',
+  updateVersion = '',
   updatedAt = '',
-} = defineProps<{ item: IPicGoPlugin; installMode?: boolean; latestVersion?: string; updatedAt?: string }>()
+} = defineProps<{ item: IPicGoPlugin; installMode?: boolean; updateVersion?: string; updatedAt?: string }>()
 const emit = defineEmits<{
   install: [plugin: IPicGoPlugin]
   manage: [plugin: IPicGoPlugin]
@@ -148,7 +148,6 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 
 const isDisabled = computed(() => !installMode && !item.enabled)
-const hasUpdate = computed(() => !!latestVersion && latestVersion !== String(item.version))
 const author = computed(() => item.author?.replace(/<.*>/, '').trim() || 'unknown')
 const weeklyDownloads = computed(() =>
   item.downloads

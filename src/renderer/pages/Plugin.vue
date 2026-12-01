@@ -13,14 +13,14 @@
             <h1 class="m-0 text-2xl font-semibold tracking-tight text-main">{{ t('pages.plugin.title') }}</h1>
             <p class="m-0 flex flex-wrap items-center gap-x-2 text-sm text-secondary tabular-nums" aria-live="polite">
               <span>{{ t('pages.plugin.installedCount', pluginList.length) }}</span>
-              <template v-if="updatablePlugins.length">
+              <template v-if="availableUpdates.size">
                 <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   class="cursor-pointer font-medium text-accent hover:underline focus-visible:focus-ring"
                   @click="showUpdates"
                 >
-                  {{ t('pages.plugin.updatesAvailable', updatablePlugins.length) }}
+                  {{ t('pages.plugin.updatesAvailable', availableUpdates.size) }}
                 </button>
               </template>
             </p>
@@ -36,7 +36,7 @@
           <CustomButton
             type="secondary"
             :icon="RefreshCwIcon"
-            :disabled="pluginList.length === 0 || anyBusy"
+            :disabled="availableUpdates.size === 0 || anyBusy"
             :text="t('pages.plugin.updateAll')"
             @click="handleUpdateAllPlugin"
           />
@@ -296,7 +296,7 @@
                 :key="item.fullName"
                 :item="item"
                 :install-mode="activeTab === 'discover'"
-                :latest-version="activeTab === 'installed' ? latestVersionMap[item.fullName] : undefined"
+                :update-version="activeTab === 'installed' ? availableUpdates.get(item.fullName) : undefined"
                 :updated-at="activeTab === 'installed' ? updateTimeMap[item.fullName] : item.date"
                 @install="installPlugin"
                 @update="updatePlugin"
@@ -395,7 +395,7 @@ const {
   needReload,
   experimentalBundledNpm,
   saveBundledNpmSetting,
-  updatablePlugins,
+  availableUpdates,
   buildContextMenu,
   getPluginList,
   installPlugin,
@@ -406,7 +406,6 @@ const {
   handleUpdateAllPlugin,
   searchText,
   strictSearch,
-  latestVersionMap,
   updateTimeMap,
   discoverPlugins,
   discoverLoading,
@@ -428,7 +427,7 @@ const activeQuery = computed(() => (activeTab.value === 'installed' ? installedQ
 
 const statusOptions = computed<{ value: StatusFilter; label: string; count?: number }[]>(() => [
   { value: 'all', label: t('pages.plugin.filterAll') },
-  { value: 'updates', label: t('pages.plugin.filterUpdates'), count: updatablePlugins.value.length },
+  { value: 'updates', label: t('pages.plugin.filterUpdates'), count: availableUpdates.value.size },
   { value: 'disabled', label: t('pages.plugin.filterDisabled'), count: disabledCount.value },
 ])
 
@@ -455,9 +454,8 @@ const filteredDiscover = computed(() => {
 
 const filteredInstalled = computed(() => {
   const query = installedQuery.value.trim().toLowerCase()
-  const updatable = new Set(updatablePlugins.value)
   return pluginList.value.filter(item => {
-    if (statusFilter.value === 'updates' && !updatable.has(item)) return false
+    if (statusFilter.value === 'updates' && !availableUpdates.value.has(item.fullName)) return false
     if (statusFilter.value === 'disabled' && item.enabled) return false
     if (!query) return true
     return [item.name, item.fullName, item.description, item.author].some(field => field?.toLowerCase().includes(query))

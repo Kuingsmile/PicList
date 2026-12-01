@@ -6,10 +6,10 @@ import { computed, onBeforeUnmount, onWatcherCleanup, reactive, ref, watch } fro
 import { fetchRegistryJson } from '@/services/pluginRegistry'
 import { handleStreamlinePluginName } from '#/utils/strings'
 interface PluginRegistryOptions {
-  pluginNameList: Ref<string[]>
+  installedPluginNames: Ref<Set<string>>
 }
 
-export function usePluginRegistry({ pluginNameList }: PluginRegistryOptions) {
+export function usePluginRegistry({ installedPluginNames }: PluginRegistryOptions) {
   const METADATA_CONCURRENCY = 4
 
   const METADATA_CACHE_TTL_MS = 5 * 60_000
@@ -17,6 +17,8 @@ export function usePluginRegistry({ pluginNameList }: PluginRegistryOptions) {
   const searchText = ref('')
 
   const latestVersionMap = reactive<Record<string, string>>({})
+
+  const installingPlugins = reactive(new Set<string>())
 
   const updateTimeMap = reactive<Record<string, string>>({})
 
@@ -59,21 +61,6 @@ export function usePluginRegistry({ pluginNameList }: PluginRegistryOptions) {
   const discoverFailed = computed(() => (npmSearchText.value ? searchFailed.value : browseFailed.value))
 
   const getSearchResult = debounce(_getSearchResult, 300)
-
-  function markInstalled() {
-    const installed = new Set(pluginNameList.value)
-    for (const item of [...searchResults.value, ...browsePlugins.value]) {
-      item.hasInstall = installed.has(item.fullName)
-    }
-  }
-
-  function setInstalling(fullName: string, ing: boolean, hasInstall?: boolean) {
-    for (const item of [...searchResults.value, ...browsePlugins.value]) {
-      if (item.fullName !== fullName) continue
-      item.ing = ing
-      if (hasInstall !== undefined) item.hasInstall = hasInstall
-    }
-  }
 
   function queuePluginMetadata(list: IPicGoPlugin[]) {
     for (const { fullName } of list) {
@@ -140,21 +127,25 @@ export function usePluginRegistry({ pluginNameList }: PluginRegistryOptions) {
 
   function handleSearchResult(item: INPMSearchResultObject): IPicGoPlugin {
     const pkg = item.package
-    const name = handleStreamlinePluginName(pkg.name)
+    const fullName = pkg.name
     return {
-      name,
+      name: handleStreamlinePluginName(fullName),
       date: pkg.date ? pkg.date.split('T')[0] : '',
-      fullName: pkg.name,
+      fullName,
       author: pkg.author?.name || pkg.publisher?.username || 'unknown',
       description: pkg.description,
       logo: `https://cdn.jsdelivr.net/npm/${pkg.name}/logo.png`,
       config: {},
       homepage: pkg.links?.homepage || pkg.links?.repository || pkg.links?.npm || '',
-      hasInstall: pluginNameList.value.includes(pkg.name),
+      get hasInstall() {
+        return installedPluginNames.value.has(fullName)
+      },
       version: pkg.version,
       downloads: item.downloads?.weekly ?? 0,
       gui: !!pkg.keywords?.includes('picgo-gui-plugin'),
-      ing: false, // installing or uninstalling
+      get ing() {
+        return installingPlugins.has(fullName)
+      },
     }
   }
 
@@ -240,8 +231,7 @@ export function usePluginRegistry({ pluginNameList }: PluginRegistryOptions) {
     discoverPlugins,
     discoverLoading,
     discoverFailed,
-    markInstalled,
-    setInstalling,
+    installingPlugins,
     queuePluginMetadata,
     loadBrowsePlugins,
     retryDiscover,

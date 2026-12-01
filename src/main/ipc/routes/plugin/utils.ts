@@ -196,22 +196,25 @@ export const pluginGetListFunc = async (event: IIPCEvent) => {
 export const pluginInstallFunc = async (event: IIPCEvent, args: [fullName: string]) => {
   const fullName = args[0]
   const dispose = handleNPMError()
-  const res = await picgo.pluginHandler.install([fullName])
-  event.sender.send(INSTALL_PLUGIN, {
-    success: res.success,
-    body: fullName,
-    errMsg: res.success ? '' : res.body,
-  })
-  if (res.success) {
-    await shortKeyHandler.registerPluginShortKey(res.body[0])
-  } else {
-    showNotification({
-      title: t('main.notification.installPluginFailed'),
-      body: res.body as string,
+  try {
+    const res = await picgo.pluginHandler.install([fullName])
+    event.sender.send(INSTALL_PLUGIN, {
+      success: res.success,
+      body: fullName,
+      errMsg: res.success ? '' : res.body,
     })
+    if (res.success) {
+      await shortKeyHandler.registerPluginShortKey(res.body[0])
+    } else {
+      showNotification({
+        title: t('main.notification.installPluginFailed'),
+        body: res.body as string,
+      })
+    }
+  } finally {
+    dispose()
+    event.sender.send(HIDE_LOADING, fullName)
   }
-  event.sender.send(HIDE_LOADING)
-  dispose()
 }
 
 export const pluginImportLocalFunc = async (event: IIPCEvent) => {

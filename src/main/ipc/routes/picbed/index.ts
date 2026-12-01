@@ -1,4 +1,6 @@
 import picgo from '@core/picgo'
+import { get } from 'lodash-es'
+import type { IPicGo } from 'piclist'
 
 import { RpcError } from '#/rpc'
 import { IRPCActionType, IRPCType } from '~/constants'
@@ -15,6 +17,15 @@ import {
 } from '~/utils/handleUploaderConfig'
 
 const picbedRouter = new RPCRouter()
+
+function emptyProfileContext(type: string): IPicGo {
+  // Uploaders such as Aliyun use the active profile's saved values as schema defaults.
+  const saved = picgo.getConfig<IStringKeyMap>()
+  const config = { ...saved, picBed: { ...saved.picBed, [type]: {} } }
+  const ctx: IPicGo = Object.create(picgo)
+  ctx.getConfig = (key?: string) => (key ? get(config, key) : config)
+  return ctx
+}
 
 const handleConfigWithFunction = (config: any[]) => {
   for (const i in config) {
@@ -120,22 +131,10 @@ const picbedRoutes = [
   },
   {
     action: IRPCActionType.PICBED_GET_PICBED_CONFIG,
-    handler: async (_: IIPCEvent, args: [type: string]) => {
-      const type = args[0]
-      const name = picgo.helper.uploader.get(type)?.name || type
-      if (picgo.helper.uploader.get(type)?.config) {
-        const _config = picgo.helper.uploader.get(type)!.config!(picgo)
-        const config = handleConfigWithFunction(_config)
-        return {
-          config,
-          name,
-        }
-      } else {
-        return {
-          config: [],
-          name,
-        }
-      }
+    handler: async (_: IIPCEvent, [type, mode]: [type: string, mode?: 'defaults']) => {
+      const uploader = picgo.helper.uploader.get(type)
+      const fields = uploader?.config?.(mode === 'defaults' ? emptyProfileContext(type) : picgo) || []
+      return { config: handleConfigWithFunction(fields), name: uploader?.name || type }
     },
     type: IRPCType.INVOKE,
   },

@@ -45,7 +45,14 @@
           </div>
           <div v-else-if="config.length || $route.params.configId" class="flex h-full w-full">
             <!-- Config Form -->
-            <config-form :id="type" ref="$configForm" :config type="uploader" @submit="handleConfirm">
+            <config-form
+              :id="type"
+              ref="$configForm"
+              :config
+              :inert="importing"
+              type="uploader"
+              @submit="handleConfirm"
+            >
               <!-- Action Buttons -->
               <div
                 class="flex flex-wrap items-center gap-3 rounded-xl border border-border-secondary bg-bg-secondary/90 p-3 shadow-md backdrop-blur-md"
@@ -55,6 +62,7 @@
                     type="secondary"
                     :icon="Import"
                     :text="t('common.import')"
+                    :loading="importing"
                     :disabled="formUnavailable || saving"
                     aria-haspopup="menu"
                     :aria-expanded="dropdownVisible"
@@ -149,7 +157,6 @@
 
 <script lang="ts" setup>
 import { Check, Cloud, Copy, ExternalLink, FileJson, FolderOpen, Import, RotateCcw, Settings } from '@lucide/vue'
-import dayjs from 'dayjs'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -183,6 +190,7 @@ const picBedConfigList = ref<IUploaderConfigListItem[]>([])
 const picBedName = ref('')
 const dropdownVisible = ref(false)
 const saving = ref(false)
+const importing = ref(false)
 const imageProcessDialogVisible = ref(false)
 const $configForm = useTemplateRef('$configForm')
 const uuidValue = ref('')
@@ -190,7 +198,7 @@ const currentPicbedType = type
 const pageLoading = ref(false)
 const pageLoadFailed = ref(false)
 const formUnavailable = computed(
-  (): boolean => !$configForm.value || $configForm.value.isLoading || $configForm.value.loadFailed,
+  (): boolean => importing.value || !$configForm.value || $configForm.value.isLoading || $configForm.value.loadFailed,
 )
 let pageVersion = 0
 let blurTimer: ReturnType<typeof setTimeout> | undefined
@@ -211,7 +219,7 @@ function handleDropdownBlur() {
 }
 
 const handleConfirm = async () => {
-  if (saving.value) return
+  if (saving.value || importing.value) return
   const targetType = type.value
   const targetId = uuidValue.value
   const targetVersion = pageVersion
@@ -248,6 +256,7 @@ async function loadPage() {
   pageLoading.value = true
   pageLoadFailed.value = false
   dropdownVisible.value = false
+  importing.value = false
   try {
     const [result, profiles] = await Promise.all([
       rendererIpc.triggerRPC<{ config: IPicGoPluginConfig[]; name: string }>(
@@ -269,26 +278,32 @@ async function loadPage() {
 }
 
 async function handleConfigImport(configItem: IUploaderConfigListItem) {
-  if (!$configForm.value || $configForm.value.isLoading || $configForm.value.loadFailed || saving.value) return
+  const form = $configForm.value
+  if (!form || formUnavailable.value || saving.value) return
+  const version = pageVersion
+  importing.value = true
+  dropdownVisible.value = false
   try {
-    const { _id, _configName, _updatedAt, _createdAt, ...rest } = configItem
-    for (const key in rest) {
-      if (Object.prototype.hasOwnProperty.call(rest, key)) {
-        const value = rest[key]
-        $configForm.value?.updateRuleForm(key, value)
-      }
-    }
-    $configForm.value?.updateRuleForm('_configName', dayjs().format('YYYYMMDDHHmmss'))
-    dropdownVisible.value = false
+    const result = await rendererIpc.triggerRPC<{ config: IPicGoPluginConfig[] }>(
+      IRPCActionType.PICBED_GET_PICBED_CONFIG,
+      type.value,
+      'defaults',
+    )
+    if (version !== pageVersion) return
+    if (!Array.isArray(result?.config)) throw new Error('Missing provider configuration')
+    form.importConfig(configItem, result.config)
     message.success(t('pages.picBedConfigs.importConfigSuccess'))
   } catch (error) {
+    if (version !== pageVersion) return
     console.error('Failed to import configuration:', error)
     message.error(t('pages.picBedConfigs.importConfigFailed'))
+  } finally {
+    if (version === pageVersion) importing.value = false
   }
 }
 
 const handleReset = async () => {
-  if (!$configForm.value || $configForm.value.isLoading || $configForm.value.loadFailed || saving.value) return
+  if (formUnavailable.value || saving.value) return
   try {
     config.value.forEach(item => {
       let defaultValue

@@ -82,9 +82,9 @@ export default [
   },
   {
     action: IRPCActionType.SHOW_PLUGIN_PAGE_MENU,
-    handler: async (_: IIPCEvent, args: [plugin: IPicGoPlugin]) => {
+    handler: async (_: IIPCEvent, args: [plugin: IPicGoPlugin, hasUpdate: boolean]) => {
       const window = windowManager.get(IWindowList.SETTING_WINDOW)
-      const menu = buildPluginPageMenu(args[0])
+      const menu = buildPluginPageMenu(...args)
       menu.popup({
         window,
       })
