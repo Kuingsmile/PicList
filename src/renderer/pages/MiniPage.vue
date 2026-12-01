@@ -164,10 +164,10 @@ import { useDragEventListeners } from '@/composables/useDragEventListeners'
 import { osGlobal } from '@/composables/useGlobal'
 import { getConfig } from '@/services/configService'
 import { rendererIpc } from '@/services/rendererIpc'
+import { getDroppedUploadFiles, getUploadFiles } from '@/utils/uploadFiles'
 import { createUploadProgressTracker, type UploadProgressState } from '@/utils/uploadProgress'
 import { UPDATE_MINI_ICON, UPLOAD_PROGRESS } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { isUrl } from '#/utils/url'
 
 defineOptions({ name: 'MiniPage' })
 
@@ -320,34 +320,9 @@ const updateMiniIconHandler = async () => {
 function onDrop(e: DragEvent) {
   dragover.value = false
 
-  // send files first
-  if (e.dataTransfer?.files?.length) {
-    ipcSendFiles(e.dataTransfer.files)
-  } else if (e.dataTransfer?.items.length) {
-    const items = e.dataTransfer.items
-    if (items.length === 2 && items[0].type === 'text/uri-list') {
-      handleURLDrag(items, e.dataTransfer)
-    } else if (items[0].type === 'text/plain') {
-      const str = e.dataTransfer.getData(items[0].type)
-      if (isUrl(str)) {
-        rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: str }])
-      }
-    }
-  }
-}
-
-function handleURLDrag(items: DataTransferItemList, dataTransfer: DataTransfer) {
-  // text/html
-  // Use this data to get a more precise URL
-  const urlString = dataTransfer.getData(items[1].type)
-  const urlMatch = urlString.match(/<img.*src="(.*?)"/)
-  if (urlMatch) {
-    rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [
-      {
-        path: urlMatch[1],
-      },
-    ])
-  }
+  if (!e.dataTransfer) return
+  const files = getDroppedUploadFiles(e.dataTransfer)
+  if (files.length) rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, files)
 }
 
 function openUploadWindow() {
@@ -356,20 +331,8 @@ function openUploadWindow() {
 
 function onChange(e: Event) {
   const input = e.target as HTMLInputElement
-  if (input.files?.length) ipcSendFiles(input.files)
+  if (input.files?.length) rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, getUploadFiles(input.files))
   input.value = ''
-}
-
-function ipcSendFiles(files: FileList) {
-  const sendFiles: IFileWithPath[] = []
-  Array.from(files).forEach(item => {
-    const obj = {
-      name: item.name,
-      path: window.electron.showFilePath(item),
-    }
-    sendFiles.push(obj)
-  })
-  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, sendFiles)
 }
 
 function handleMouseDown(e: MouseEvent) {

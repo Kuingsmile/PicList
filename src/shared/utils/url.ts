@@ -19,7 +19,8 @@ export const addCacheBustParam = (url: string | undefined, token: string | numbe
 
 export const isUrl = (url: string): boolean => {
   try {
-    return Boolean(new URL(url))
+    const { protocol } = new URL(url)
+    return protocol === 'http:' || protocol === 'https:'
   } catch {
     return false
   }

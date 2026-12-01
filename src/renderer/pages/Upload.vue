@@ -118,7 +118,7 @@
           @dragleave.prevent="dragover = false"
           @click="openUploadWindow"
         >
-          <span class="flex flex-col items-center justify-center gap-6 text-center">
+          <span class="pointer-events-none flex flex-col items-center justify-center gap-6 text-center">
             <span
               class="flex h-[80px] w-[80px] items-center justify-center rounded-full bg-accent text-white duration-medium ease-standard group-[:hover,.drag-active]/upload:animate-[float_1.5s_ease-in-out_infinite] max-md:h-[60px] max-md:w-[60px]"
             >
@@ -288,7 +288,7 @@ import { getConfig, saveConfig } from '@/services/configService'
 import { rendererIpc } from '@/services/rendererIpc'
 import $bus from '@/utils/bus'
 import { configPaths } from '@/utils/configPaths'
-import { getUploadFiles } from '@/utils/uploadFiles'
+import { getDroppedUploadFiles, getUploadFiles } from '@/utils/uploadFiles'
 import { IPasteStyle } from '#/constants/app'
 import { SHOW_INPUT_BOX, SHOW_INPUT_BOX_RESPONSE } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
@@ -361,36 +361,12 @@ function onDrop(event: DragEvent) {
   const dataTransfer = event.dataTransfer
   if (!dataTransfer) return
 
-  // Local files take precedence over dragged text or HTML.
-  if (dataTransfer.files?.length) {
-    uploadFiles(dataTransfer.files)
-    return
-  }
-
-  const items = dataTransfer.items
-  if (!items?.length) return
-  if (items.length === 2 && items[0].type === 'text/uri-list') {
-    handleURLDrag(items, dataTransfer)
-    return
-  }
-  if (items[0].type !== 'text/plain') return
-
-  const url = dataTransfer.getData(items[0].type)
-  if (!isUrl(url)) {
+  const files = getDroppedUploadFiles(dataTransfer)
+  if (!files.length) {
     message.error(t('pages.upload.dragValidPictureOrUrl'))
     return
   }
-  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: url }])
-}
-
-function handleURLDrag(items: DataTransferItemList, dataTransfer: DataTransfer) {
-  const html = dataTransfer.getData(items[1].type)
-  const imageMatch = html.match(/<img.*src="(.*?)"/)
-  if (!imageMatch) {
-    message.error(t('pages.upload.dragValidPictureOrUrl'))
-    return
-  }
-  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, [{ path: imageMatch[1] }])
+  rendererIpc.sendRPC(IRPCActionType.UPLOAD_CHOOSED_FILES, files)
 }
 
 function openUploadWindow() {

@@ -13,6 +13,8 @@ const GITHUB_REPO_OWNER = 'Kuingsmile'
 const GITHUB_REPO_NAME = 'piclist-ScriptsHub'
 const GITHUB_API_BASE = 'https://api.github.com'
 const GITHUB_CLIENT_ID = 'Ov23liLELZPZXhQnpadf'
+const FORK_READY_ATTEMPTS = 10
+const FORK_RETRY_DELAY_MS = 2000
 
 let MEMORY_SCRIPTS_CACHE: IScriptMeta[] | null = null
 let LAST_FETCH_TIMESTAMP: number = 0
@@ -31,8 +33,8 @@ interface IScriptMeta {
 }
 
 interface IGitHubAuthState {
-  accessToken: string | null
-  username: string | null
+  accessToken: string
+  username: string
 }
 
 interface IDeviceCodeResponse {
@@ -52,10 +54,7 @@ interface IDeviceFlowState {
   pollingTimer: NodeJS.Timeout | null
 }
 
-const authState: IGitHubAuthState = {
-  accessToken: null,
-  username: null,
-}
+let authState: IGitHubAuthState | null = null
 
 let flowVersion = 0
 const deviceFlowState: IDeviceFlowState = {
@@ -67,29 +66,28 @@ const deviceFlowState: IDeviceFlowState = {
   pollingTimer: null,
 }
 
-async function loadAuthState() {
-  const savedToken = picgo.getConfig<string>('scripts.githubToken')
-  const savedUsername = picgo.getConfig<string>('scripts.githubUsername')
-  if (savedToken && savedUsername) {
-    authState.accessToken = savedToken
-    authState.username = savedUsername
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function saveAuthState(state: IGitHubAuthState | null) {
+  picgo.saveConfig({
+    'scripts.githubToken': state?.accessToken ?? null,
+    'scripts.githubUsername': state?.username ?? null,
+  })
+  authState = state
+}
+
+function loadAuthState() {
+  const accessToken = picgo.getConfig<unknown>('scripts.githubToken')
+  const username = picgo.getConfig<unknown>('scripts.githubUsername')
+  if (isNonEmptyString(accessToken) && isNonEmptyString(username)) {
+    authState = { accessToken, username }
+  } else if (accessToken || username) {
+    saveAuthState(null)
+  } else {
+    authState = null
   }
-}
-
-function saveAuthState() {
-  picgo.saveConfig({
-    'scripts.githubToken': authState.accessToken,
-    'scripts.githubUsername': authState.username,
-  })
-}
-
-function clearAuthState() {
-  authState.accessToken = null
-  authState.username = null
-  picgo.saveConfig({
-    'scripts.githubToken': null,
-    'scripts.githubUsername': null,
-  })
 }
 
 async function fetchScriptsList(): Promise<IScriptMeta[]> {
@@ -216,7 +214,12 @@ async function pollDeviceFlowAuthorization(): Promise<{
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       }),
     })
-    console.log('Poll response status:', response.status)
+    if (!response.ok) {
+      return {
+        success: false,
+        error: `GitHub token request failed (HTTP ${response.status}). Please try logging in again.`,
+      }
+    }
 
     const data = (await response.json()) as {
       access_token?: string
@@ -239,28 +242,32 @@ async function pollDeviceFlowAuthorization(): Promise<{
       }
     }
 
-    if (data.access_token) {
+    if (isNonEmptyString(data.access_token)) {
       const userResponse = await fetch(`${GITHUB_API_BASE}/user`, {
         headers: {
           Authorization: `Bearer ${data.access_token}`,
         },
       })
 
-      let username: string | null = null
-      if (userResponse.ok) {
-        const userData = (await userResponse.json()) as { login: string }
-        username = userData.login
+      if (!userResponse.ok) {
+        return {
+          success: false,
+          error: `Failed to verify GitHub user (HTTP ${userResponse.status}). Please try logging in again.`,
+        }
+      }
+      const userData = (await userResponse.json()) as { login?: unknown } | null
+      const username = userData?.login
+      if (!isNonEmptyString(username)) {
+        return { success: false, error: 'GitHub did not return a username. Please try logging in again.' }
       }
 
       if (version !== flowVersion) return { success: false, error: 'Login cancelled' }
-      authState.accessToken = data.access_token
-      authState.username = username
-      saveAuthState()
+      saveAuthState({ accessToken: data.access_token, username })
       cancelDeviceFlow()
 
-      logger.info(`GitHub Device Flow completed. User: ${authState.username}`)
+      logger.info(`GitHub Device Flow completed. User: ${username}`)
 
-      return { success: true, username: authState.username || undefined }
+      return { success: true, username }
     }
 
     return { success: false, error: 'Unknown error during authorization' }
@@ -282,13 +289,37 @@ function cancelDeviceFlow() {
   deviceFlowState.expiresAt = null
 }
 
+async function checkGitHubResponse(response: Response, operation: string) {
+  if (!response.ok) {
+    const detail = (await response.text()) || response.statusText
+    throw new Error(`${operation} (HTTP ${response.status}): ${detail}`)
+  }
+}
+
+async function waitForFork(forkUrl: string, headers: HeadersInit) {
+  for (let attempt = 0; attempt < FORK_READY_ATTEMPTS; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, FORK_RETRY_DELAY_MS))
+    const response = await fetch(`${forkUrl}/branches?per_page=1`, { headers })
+    // A new fork can be missing or empty until GitHub finishes copying its git objects.
+    if (response.status === 404 || response.status === 409) continue
+    await checkGitHubResponse(response, 'Failed to check fork readiness')
+    const branches = (await response.json()) as { name: string }[]
+    if (branches.length > 0) return
+  }
+  throw new Error('The GitHub fork is not ready yet. Please try sharing again in a moment.')
+}
+
 async function shareScript(
   scriptPath: string[],
   metadata: { name: string; author: string; description: string },
 ): Promise<{ success: boolean; prUrl?: string; error?: string }> {
-  if (!authState.accessToken) {
+  if (!authState) {
     return { success: false, error: 'Not authenticated with GitHub' }
   }
+  const { username, accessToken } = authState
+  const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json' }
+  const upstreamUrl = `${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`
+  const forkUrl = `${GITHUB_API_BASE}/repos/${username}/${GITHUB_REPO_NAME}`
 
   try {
     const localPath = path.join(scriptsDir(), ...scriptPath)
@@ -315,52 +346,31 @@ async function shareScript(
     const fileName = `${metadata.author}-${scriptPath[scriptPath.length - 1]}`
     const filePath = `${category}/${fileName}`
 
-    const forkResponse = await fetch(`${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/forks`, {
+    const forkResponse = await fetch(`${upstreamUrl}/forks`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${authState.accessToken}`,
-        Accept: 'application/vnd.github.v3+json',
-      },
+      headers,
     })
+    await checkGitHubResponse(forkResponse, 'Failed to create GitHub fork')
+    await waitForFork(forkUrl, headers)
 
-    if (!forkResponse.ok && forkResponse.status !== 202) {
-      const forkError = await forkResponse.text()
-      logger.error(`Fork response: ${forkError}`)
-    }
-
-    await new Promise(resolve => setTimeout(resolve, 2000))
-
-    const mainBranchResponse = await fetch(
-      `${GITHUB_API_BASE}/repos/${authState.username}/${GITHUB_REPO_NAME}/git/ref/heads/main`,
-      {
-        headers: {
-          Authorization: `Bearer ${authState.accessToken}`,
-        },
-      },
-    )
-
-    let baseSha: string
-    if (mainBranchResponse.ok) {
-      const mainBranchData = (await mainBranchResponse.json()) as { object: { sha: string } }
-      baseSha = mainBranchData.object.sha
+    let branchResponse = await fetch(`${forkUrl}/git/ref/heads/main`, { headers })
+    if (branchResponse.status === 404) {
+      branchResponse = await fetch(`${upstreamUrl}/git/ref/heads/main`, { headers })
+      await checkGitHubResponse(branchResponse, 'Failed to read the upstream main branch')
     } else {
-      const origBranchResponse = await fetch(
-        `${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/git/ref/heads/main`,
-        {
-          headers: {
-            Authorization: `Bearer ${authState.accessToken}`,
-          },
-        },
-      )
-      const origBranchData = (await origBranchResponse.json()) as { object: { sha: string } }
-      baseSha = origBranchData.object.sha
+      await checkGitHubResponse(branchResponse, 'Failed to read the fork main branch')
+    }
+    const branchData = (await branchResponse.json()) as { object?: { sha?: string } }
+    const baseSha = branchData?.object?.sha
+    if (!isNonEmptyString(baseSha)) {
+      throw new Error('GitHub did not return a commit SHA for the main branch.')
     }
 
     const branchName = `add-script-${Date.now()}`
-    await fetch(`${GITHUB_API_BASE}/repos/${authState.username}/${GITHUB_REPO_NAME}/git/refs`, {
+    const refResponse = await fetch(`${forkUrl}/git/refs`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${authState.accessToken}`,
+        ...headers,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -368,46 +378,38 @@ async function shareScript(
         sha: baseSha,
       }),
     })
+    await checkGitHubResponse(refResponse, `Failed to create branch ${branchName}`)
 
-    const fileResponse = await fetch(
-      `${GITHUB_API_BASE}/repos/${authState.username}/${GITHUB_REPO_NAME}/contents/${filePath}`,
-      {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${authState.accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: `Add script: ${metadata.name}`,
-          content: Buffer.from(content).toString('base64'),
-          branch: branchName,
-        }),
+    const fileResponse = await fetch(`${forkUrl}/contents/${filePath}`, {
+      method: 'PUT',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
       },
-    )
+      body: JSON.stringify({
+        message: `Add script: ${metadata.name}`,
+        content: Buffer.from(content).toString('base64'),
+        branch: branchName,
+      }),
+    })
 
-    if (!fileResponse.ok) {
-      const errorData = await fileResponse.text()
-      return { success: false, error: `Failed to create file: ${errorData}` }
-    }
+    await checkGitHubResponse(fileResponse, 'Failed to create file')
 
-    const prResponse = await fetch(`${GITHUB_API_BASE}/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/pulls`, {
+    const prResponse = await fetch(`${upstreamUrl}/pulls`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${authState.accessToken}`,
+        ...headers,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         title: `Add script: ${metadata.name}`,
         body: `## Script Information\n\n- **Name**: ${metadata.name}\n- **Author**: ${metadata.author}\n- **Description**: ${metadata.description}\n\nSubmitted via PicList Script Marketplace`,
-        head: `${authState.username}:${branchName}`,
+        head: `${username}:${branchName}`,
         base: 'main',
       }),
     })
 
-    if (!prResponse.ok) {
-      const prError = await prResponse.text()
-      return { success: false, error: `Failed to create PR: ${prError}` }
-    }
+    await checkGitHubResponse(prResponse, 'Failed to create PR')
 
     const prData = (await prResponse.json()) as { html_url: string }
     return { success: true, prUrl: prData.html_url }
@@ -446,10 +448,10 @@ const scriptMarketplaceRoutes = [
   {
     action: IRPCActionType.SCRIPT_MARKETPLACE_CHECK_GITHUB_AUTH,
     handler: async () => {
-      await loadAuthState()
+      loadAuthState()
       return {
-        isAuthenticated: !!authState.accessToken,
-        username: authState.username,
+        isAuthenticated: !!authState,
+        username: authState?.username ?? null,
       }
     },
     type: IRPCType.INVOKE,
@@ -479,7 +481,7 @@ const scriptMarketplaceRoutes = [
   {
     action: IRPCActionType.SCRIPT_MARKETPLACE_GITHUB_LOGOUT,
     handler: async () => {
-      clearAuthState()
+      saveAuthState(null)
       cancelDeviceFlow()
       return true
     },

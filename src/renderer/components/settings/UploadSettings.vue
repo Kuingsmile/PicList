@@ -100,6 +100,7 @@
           v-model="settings.autoRename"
           small
           no-border
+          :disabled="advancedRename.enable"
           :title="t('pages.settings.upload.timestampRename')"
           description="YYYYMMDDHHmmssSSS"
         />
@@ -206,6 +207,7 @@
       <SettingCard v-if="settings.useShortUrl && settings.shortUrlServer === 'c1n'">
         <CustomInput
           v-model="settings.c1nToken"
+          :is-password="true"
           :title="t('pages.settings.upload.c1nToken')"
           :icon="Link"
           :placeholder="t('pages.settings.upload.c1nToken')"
@@ -224,6 +226,7 @@
       <SettingCard v-if="settings.useShortUrl && settings.shortUrlServer === 'yourls'">
         <CustomInput
           v-model="settings.yourlsSignature"
+          :is-password="true"
           :title="t('pages.settings.upload.yourlsSignature')"
           :icon="Link"
           :placeholder="t('pages.settings.upload.yourlsSignature')"
@@ -251,6 +254,7 @@
       <SettingCard v-if="settings.useShortUrl && settings.shortUrlServer === 'sink'">
         <CustomInput
           v-model="settings.sinkToken"
+          :is-password="true"
           :title="t('pages.settings.upload.sinkToken')"
           :icon="Link"
           :placeholder="t('pages.settings.upload.sinkToken')"
