@@ -108,14 +108,26 @@ jobs:
           cat > "$RUNNER_TEMP/piclist-validation/validate.cjs" <<'JS'
           const assert = require('node:assert/strict')
           const { execFileSync } = require('node:child_process')
+          const { createHash } = require('node:crypto')
           const fs = require('node:fs')
           const path = require('node:path')
+          const { gunzipSync, gzipSync } = require('node:zlib')
           const { _electron: electron } = require('playwright-core')
 
           const root = process.env.GITHUB_WORKSPACE || process.cwd()
           const build = process.env.PICLIST_BUILD_DIR || path.join(root, 'dist_electron')
           const diagnostics = path.join(process.env.RUNNER_TEMP, 'piclist-validation', 'diagnostics')
           const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'piclist-profile-'))
+          const galleryFile = path.join(profile, 'piclist.db')
+          const galleryRow = {
+            id: 'legacy-image', fileName: 'pixel.gif',
+            imgUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+          }
+          const originalGallery = gzipSync(JSON.stringify({
+            gallery: [{ ...galleryRow, bufferCopy: { type: 'Buffer', data: [1] }, base64ImageCopy: 'AQ==' }],
+            __gallery_KEY__: { [galleryRow.id]: 1 },
+          }))
+          fs.writeFileSync(galleryFile, originalGallery)
           const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
           const arch = process.env.PICLIST_ARCH
           const executables = {
@@ -220,9 +232,11 @@ jobs:
                 })
                 const info = await application.evaluate(({ app }) => ({
                   packaged: app.isPackaged, version: app.getVersion(),
+                  appPath: app.getAppPath(),
                   platform: process.platform, arch: process.arch, profile: app.getPath('userData'),
                 }))
                 assert.equal(info.packaged, true)
+                assert.equal(path.basename(info.appPath), 'app.asar')
                 assert.equal(info.version, pkg.version)
                 assert.equal(info.platform, process.platform)
                 assert.equal(info.arch, arch)
@@ -246,6 +260,13 @@ jobs:
                 assert.equal(info.platform, process.platform)
                 assert.equal(info.arch, arch)
                 assert.equal(path.resolve(info.dataDir), path.resolve(profile))
+              })
+
+              await check('startup gallery payload cleanup', async () => {
+                const cleaned = JSON.parse(gunzipSync(fs.readFileSync(galleryFile)))
+                assert.deepEqual(cleaned.gallery, [galleryRow])
+                const hash = createHash('sha256').update(originalGallery).digest('hex')
+                assert.deepEqual(fs.readFileSync(`${galleryFile}.before-payload-cleanup-${hash}.bak`), originalGallery)
               })
 
               await check('clipboard bridge', async () => {

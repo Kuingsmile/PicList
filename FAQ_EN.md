@@ -97,3 +97,9 @@ Plugin installation, updates, and removal use **system npm by default**, so that
 ## 15. How do I run PicList-Core through Docker?
 
 Docker runs the separate PicList-Core upload server. This desktop repository has no Dockerfile or Compose configuration and its package scripts build Electron applications. Use the container instructions maintained in the [PicList-Core repository](https://github.com/Kuingsmile/PicList-Core) for image, volume, port, and server-key configuration.
+
+## 16. Which domain should I use for Tencent COS pre-signed links?
+
+In the bucket view, select the default COS domain or a custom origin domain bound to the bucket. PicList signs the selected host and the object key. If you use a reverse proxy, it must preserve the `Host` header and signature query parameters. For example, with a custom URL of `https://media.example.com/files`, the proxy must forward `/files/photo.jpg` to COS as `/photo.jpg`.
+
+If your CDN rewrites the host or authenticates its own origin requests, select the COS origin domain in PicList for pre-signed previews and copied links. To distribute private files through the CDN, configure CDN URL authentication and COS origin-pull authentication. [Tencent Cloud CDN authentication guide](https://www.tencentcloud.com/document/product/436/18669)

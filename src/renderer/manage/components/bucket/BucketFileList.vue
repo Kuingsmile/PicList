@@ -111,7 +111,7 @@
                 :tabindex
                 role="menuitem"
                 :class="copyMenuItemClass"
-                @click.stop="async () => emit('copy-text', await getPreSignedUrl(item))"
+                @click.stop="emit('copy-pre-signed-url', item)"
               >
                 {{ t('pages.manage.bucket.linkFormat.presign') }}
               </button>
@@ -338,7 +338,7 @@
                         type="button"
                         role="menuitem"
                         :class="copyMenuItemClass"
-                        @click.stop="async () => emit('copy-text', await getPreSignedUrl(item))"
+                        @click.stop="emit('copy-pre-signed-url', item)"
                       >
                         {{ t('pages.manage.bucket.linkFormat.presign') }}
                       </button>
@@ -472,7 +472,6 @@ const props = defineProps<{
   sortAscending: boolean
   getS3Config: (item: BucketFile) => Record<string, any>
   getWebdavConfig: () => Record<string, any>
-  getPreSignedUrl: (item: BucketFile) => Promise<any>
   /** A search filter is active, so an empty list means "no matches" rather than "empty folder". */
   searching?: boolean
   /** Maximum cards per row in grid view; narrow windows show fewer. */
@@ -490,7 +489,6 @@ const {
   sortAscending,
   getS3Config,
   getWebdavConfig,
-  getPreSignedUrl,
 } = toRefs(props)
 const emit = defineEmits<{
   select: [item: BucketFile, selected: boolean]
@@ -503,6 +501,7 @@ const emit = defineEmits<{
   info: [item: BucketFile]
   delete: [item: BucketFile]
   'copy-link': [item: BucketFile, format: string]
+  'copy-pre-signed-url': [item: BucketFile]
   'copy-text': [text: string]
   upload: []
 }>()

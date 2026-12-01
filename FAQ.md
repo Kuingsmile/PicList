@@ -97,3 +97,9 @@ PicList 是基于 PicGo 开发的桌面应用，上传引擎为以 `piclist` 依
 ## 15. 如何通过 Docker 运行 PicList-Core？
 
 Docker 运行独立的 PicList-Core 上传服务。此桌面仓库没有 Dockerfile 或 Compose 配置，package.json 脚本用于构建 Electron 应用。镜像、卷、端口和服务密钥的配置请以 [PicList-Core 仓库](https://github.com/Kuingsmile/PicList-Core) 维护的容器说明为准。
+
+## 16. 腾讯云 COS 预签名链接应使用哪个域名？
+
+在存储桶页面选择 COS 默认域名或已绑定到该存储桶的自定义源站域名。PicList 会对所选域名和对象键进行签名。如果使用反向代理，转发时必须保留 `Host` 请求头和签名查询参数。例如，自定义 URL 为 `https://media.example.com/files` 时，代理应将 `/files/photo.jpg` 转发到 COS 的 `/photo.jpg`。
+
+如果 CDN 会改写回源域名或自行进行回源鉴权，请在 PicList 中选择 COS 源站域名，用于预览或复制预签名链接。如需通过 CDN 分发私有文件，请配置 CDN URL 鉴权和 COS 回源鉴权。参见[腾讯云 CDN 加速概述](https://cloud.tencent.com/document/product/436/18669)。

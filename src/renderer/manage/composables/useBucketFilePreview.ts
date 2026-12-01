@@ -38,12 +38,16 @@ export function useBucketFilePreview({
     }
   }
 
-  function getPreSignedUrl(item: BucketFile) {
-    return rendererIpc.triggerRPC<string>(
+  async function getPreSignedUrl(item: BucketFile) {
+    const url = await rendererIpc.triggerRPC<string>(
       IRPCActionType.MANAGE_GET_PRE_SIGNED_URL,
       configMap.value.alias,
       handleGetS3Config(item),
     )
+    if (typeof url !== 'string' || !url.trim() || url === 'error') {
+      throw new Error('Failed to generate a pre-signed URL')
+    }
+    return url
   }
 
   async function openFilePreview(item: BucketFile) {

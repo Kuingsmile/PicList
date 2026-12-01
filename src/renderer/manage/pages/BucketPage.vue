@@ -377,7 +377,6 @@
         :searching="!!searchText"
         :get-s3-config="handleGetS3Config"
         :get-webdav-config="handleGetWebdavConfig"
-        :get-pre-signed-url="getPreSignedUrl"
         @select="setItemSelected"
         @select-all="setAllSelected"
         @sort="sortFile"
@@ -388,6 +387,7 @@
         @info="handleShowFileInfo"
         @delete="handleDeleteFile"
         @copy-link="copyLink"
+        @copy-pre-signed-url="copyPreSignedUrl"
         @copy-text="copyToClipboard"
         @upload="showUploadDialog"
       />
@@ -1194,6 +1194,14 @@ async function copyLink(item: any, type: string) {
   virtualScrollerRef.value?.resetCopyDropdown()
 }
 
+async function copyPreSignedUrl(item: BucketFile) {
+  try {
+    await copyToClipboard(await getPreSignedUrl(item))
+  } catch {
+    message.error(t('pages.manage.bucket.copyPreSignedUrlFailed'))
+  }
+}
+
 const customPasteFormat = computed(
   () =>
     manageStore.config.picBed[configMap.value.alias]?.customPasteFormat ||
@@ -1213,12 +1221,8 @@ async function handleBatchCopyLink(type: CopyFormat) {
     for (const item of files) {
       if (item.isDir) continue
       if (type === preSignedUrlFormat) {
-        const url = await getPreSignedUrl(item)
-        if (typeof url !== 'string' || !url.trim() || url === 'error') {
-          throw new Error('Failed to generate a pre-signed URL')
-        }
         // Signing parameters must be copied exactly as returned by the provider.
-        result.push(url)
+        result.push(await getPreSignedUrl(item))
       } else {
         result.push(formatLink(item.url, item.fileName, type, encode, format, item.key || item.Key))
       }

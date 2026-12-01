@@ -385,13 +385,24 @@ class TcyunApi {
    */
   async getPreSignedUrl(configMap: IStringKeyMap): Promise<string> {
     const { bucketName, region, key, expires, customUrl } = configMap
-    const url = await new Promise<string>((resolve, reject) =>
-      this.ctx.getObjectUrl(
-        { Bucket: bucketName, Region: region, Key: key, Expires: expires, Sign: true },
-        (error, result) => (error ? reject(error) : resolve(result.Url)),
-      ),
+    const ttl = typeof expires === 'string' ? Number(expires) : expires
+    const params: COS.GetObjectUrlParams = {
+      Bucket: bucketName,
+      Region: region,
+      Key: key.replace(/^\/+/, ''),
+      Expires: Number.isFinite(ttl) && ttl > 0 ? Math.ceil(ttl) : 3600,
+      Sign: true,
+    }
+    if (customUrl) {
+      const { host, pathname, protocol } = new URL(customUrl)
+      if (protocol !== 'http:' && protocol !== 'https:') throw new Error('COS custom URL requires HTTP or HTTPS')
+      params.Protocol = protocol
+      // A proxy may strip its public path prefix before forwarding the signed object key to COS.
+      params.Domain = host + pathname.replace(/\/+$/, '')
+    }
+    return new Promise<string>((resolve, reject) =>
+      this.ctx.getObjectUrl(params, (error, result) => (error ? reject(error) : resolve(result.Url))),
     )
-    return customUrl ? `${customUrl.replace(/\/+$/, '')}/${encodeObjectPath(key)}${new URL(url).search}` : url
   }
 
   /**

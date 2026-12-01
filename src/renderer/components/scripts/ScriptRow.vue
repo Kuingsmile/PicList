@@ -97,9 +97,14 @@ const { t } = useI18n()
 const category = computed<string>(() => item.category)
 const toggleable = computed(() => isToggleableCategory(category.value))
 const muted = computed(() => toggleable.value && !item.enabled)
-const fullDate = computed(() => dayjs(item.mtimeMs).format('YYYY/MM/DD HH:mm:ss'))
+const modifiedAt = computed(() => {
+  const mtimeMs = item.stats?.mtimeMs ?? item.mtimeMs
+  return Number.isFinite(mtimeMs) ? dayjs(mtimeMs) : undefined
+})
+const fullDate = computed(() => modifiedAt.value?.format('YYYY/MM/DD HH:mm:ss') ?? '')
 const shortDate = computed(() => {
-  const date = dayjs(item.mtimeMs)
+  const date = modifiedAt.value
+  if (!date) return '—'
   return date.format(date.isSame(dayjs(), 'year') ? 'MM/DD HH:mm' : 'YYYY/MM/DD')
 })
 
