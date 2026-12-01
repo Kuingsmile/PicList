@@ -6,7 +6,7 @@
       :class="crumbClass(tailCrumbs.length === 0)"
       :title="rootTitle || rootLabel"
       :aria-current="tailCrumbs.length === 0 ? 'location' : undefined"
-      @click="emit('navigate', segments[0]?.index ?? 0)"
+      @click="emit('navigate', segments[0].prefix)"
     >
       <HomeIcon :size="14" class="text-accent" aria-hidden="true" />
       <span class="max-w-[220px] truncate">{{ rootLabel }}</span>
@@ -41,14 +41,14 @@
           >
             <button
               v-for="segment in hiddenCrumbs"
-              :key="segment.index"
+              :key="segment.prefix"
               type="button"
               role="menuitem"
               data-dropdown-item
               tabindex="-1"
               class="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus-visible:focus-ring"
               :title="segment.name"
-              @click="navigateHidden(segment.index)"
+              @click="navigateHidden(segment.prefix)"
             >
               <FolderIcon :size="15" class="shrink-0 text-secondary" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ segment.name }}</span>
@@ -58,14 +58,14 @@
       </div>
     </template>
 
-    <template v-for="(segment, position) in tailCrumbs" :key="segment.index">
+    <template v-for="(segment, position) in tailCrumbs" :key="segment.prefix">
       <ChevronRightIcon :size="14" class="shrink-0 text-tertiary" aria-hidden="true" />
       <button
         type="button"
         :class="crumbClass(position === tailCrumbs.length - 1)"
         :title="segment.name"
         :aria-current="position === tailCrumbs.length - 1 ? 'location' : undefined"
-        @click="emit('navigate', segment.index)"
+        @click="emit('navigate', segment.prefix)"
       >
         <span class="max-w-[220px] truncate">{{ segment.name }}</span>
       </button>
@@ -82,8 +82,7 @@ import { useDropdown } from '@/composables/useDropdown'
 
 interface Crumb {
   name: string
-  /** The segment's position in the prefix, which the parent slices the prefix by. */
-  index: number
+  prefix: string
 }
 
 /** Shown in full up to this many crumbs; longer paths collapse their middle. */
@@ -101,7 +100,7 @@ const {
   rootTitle?: string
 }>()
 
-const emit = defineEmits<{ navigate: [index: number] }>()
+const emit = defineEmits<{ navigate: [prefix: string] }>()
 
 const { t } = useI18n()
 
@@ -142,8 +141,8 @@ function crumbClass(current: boolean) {
   ]
 }
 
-function navigateHidden(index: number) {
+function navigateHidden(prefix: string) {
   closeDropdown()
-  emit('navigate', index)
+  emit('navigate', prefix)
 }
 </script>

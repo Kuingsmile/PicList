@@ -666,7 +666,8 @@ function handleSelectMenu(bucketName: string) {
   const filesystemBucket = getProviderCapabilities(cpicBedName).usesAccountBaseDir
   let prefix = bucketConfig?.baseDir || (filesystemBucket && currentPicBedConfig.baseDir) || '/'
   if (cpicBedName === 'local') {
-    prefix = `/${transPathToUnix(prefix)}/`
+    const localPath = transPathToUnix(prefix)
+    prefix = localPath ? `/${localPath}/` : '/'
   } else {
     prefix = prefix.startsWith('/') ? prefix : `/${prefix}`
     prefix = prefix.endsWith('/') ? prefix : `${prefix}/`

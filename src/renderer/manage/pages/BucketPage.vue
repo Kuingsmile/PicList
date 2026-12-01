@@ -825,14 +825,19 @@ const isAllSelected = computed(
   () => filterList.value.length > 0 && selectedItems.value.length === filterList.value.length,
 )
 
-// Keep each segment's position in the prefix: handleBreadcrumbClick slices the prefix by that index.
-const breadcrumbs = computed(() =>
-  String(configMap.value.prefix ?? '/')
-    .replace(/\/$/g, '')
-    .split('/')
-    .map((name, index) => ({ name, index }))
-    .filter(segment => segment.index === 0 || segment.name),
-)
+const breadcrumbs = computed(() => {
+  const baseDir: string = configMap.value.baseDir ?? '/'
+  const prefix: string = configMap.value.prefix ?? baseDir
+  const segments = [{ name: '', prefix: baseDir }]
+  if (!prefix.startsWith(baseDir)) return segments
+
+  let target = baseDir
+  for (const name of prefix.slice(baseDir.length).split('/')) {
+    target += `${name}/`
+    if (name) segments.push({ name, prefix: target })
+  }
+  return segments
+})
 
 const currentLocationLabel = computed(() =>
   [
@@ -1107,19 +1112,17 @@ function handleShowFileInfo(item: any) {
   currentShowedFileInfo.value = item
 }
 
-async function handleBreadcrumbClick(index: number) {
-  const targetPrefix =
-    currentPrefix.value
-      .split('/')
-      .slice(0, index + 1)
-      .join('/') + '/'
-  configMap.value.prefix = targetPrefix
+async function handleBreadcrumbClick(prefix: string) {
+  configMap.value.prefix = prefix
   await resetParam(false)
 }
 
 async function handleClickFile(item: any) {
   if (item.isDir) {
-    configMap.value.prefix = `/${item.key.replace(/\/+$/, '')}/`
+    // Filesystem listings can return a normalized key for the configured path.
+    configMap.value.prefix = capabilities.value.usesAccountBaseDir
+      ? `${configMap.value.prefix}${item.fileName}/`
+      : `/${item.key.replace(/\/+$/, '')}/`
     await resetParam(false)
     return
   }
@@ -1285,9 +1288,8 @@ function onBucketKeydown(event: KeyboardEvent) {
   } else if (key === 'delete' && selectedItems.value.length) {
     if (!event.repeat) void handleBatchDeleteInfo()
   } else if (key === 'backspace') {
-    if (currentPrefix.value !== configMap.value.baseDir && breadcrumbs.value.length > 1) {
-      void handleBreadcrumbClick(breadcrumbs.value.at(-2)!.index)
-    }
+    const parent = breadcrumbs.value.at(-2)
+    if (parent) void handleBreadcrumbClick(parent.prefix)
   } else if (key === ' ' && selectedItems.value.length === 1 && !target?.closest('button, input, [role="button"]')) {
     void handleClickFile(selectedItems.value[0])
   } else return
