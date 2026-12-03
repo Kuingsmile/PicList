@@ -6,14 +6,15 @@ import path from 'node:path'
 import { AuthType, createClient, FileStat, ProgressEvent, WebDAVClient, WebDAVClientOptions } from 'webdav'
 
 import type { BucketTextWrite } from '#/bucketText'
+import type { ListingData } from '#/listing'
 import { formatEndpoint } from '#/utils/url'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { encodeObjectPath, formatError, getInnerAgent } from '~/manage/utils/common'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
 import { canWriteUtf8, isStrongETag, textObjectHeaders } from '~/manage/utils/textEdit'
-import { MIB, scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
+import { MIB, scheduleUploadBatch, type UploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
 import { digestAuthHeader, getAuthHeader } from '~/utils/digestAuth'
 import { isImage } from '~/utils/filesystem'
 import { formatHttpProxy } from '~/utils/network'
@@ -106,7 +107,7 @@ class WebdavplistApi {
       fileSize: item.size,
       Key: key,
       formatedTime: new Date(item.lastmod).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(item.basename),
@@ -116,11 +117,11 @@ class WebdavplistApi {
 
   isRequestSuccess = (code: number) => code >= 200 && code < 300
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const { prefix, customUrl } = configMap
     const urlPrefix = customUrl || this.endpoint
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -150,7 +151,7 @@ class WebdavplistApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { prefix, customUrl, baseDir } = configMap
     let urlPrefix = customUrl || this.endpoint
     urlPrefix = urlPrefix.replace(/\/+$/, '')
@@ -158,8 +159,8 @@ class WebdavplistApi {
     if (webPath && customUrl && webPath !== '/') {
       webPath = webPath.replace(/^\/+|\/+$/, '')
     }
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -291,7 +292,7 @@ class WebdavplistApi {
     return saved.status === 200 || saved.status === 204
   }
 
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       {
@@ -330,7 +331,7 @@ class WebdavplistApi {
     return result
   }
 
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, async (item, signal) => {
       const key = this.scopedPath(item.key)
       const target = new URL(this.endpoint)

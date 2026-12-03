@@ -12,7 +12,7 @@ import { rendererIpc } from '@/services/rendererIpc'
 import { compareFileValues, type FileColumn, fileDate } from '@/utils/fileCollection'
 import { IRPCActionType } from '#/constants/rpcActions'
 import { type DeleteResult, removeDeletedEntries } from '#/deletion'
-import type { ListingRequest, ListingResult } from '#/listing'
+import type { ListingKind, ListingRequest, ListingResult } from '#/listing'
 import { getProviderCapabilities } from '#/providerCapabilities'
 import { getRawData } from '#/utils/rawData'
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -86,7 +86,7 @@ export function useBucketListing({
 
   const isAutoRefresh = computed(() => manageStore.config.settings.isAutoRefresh ?? false)
 
-  function listingIdentity(kind: ListingRequest['kind'], prefix = currentPrefix.value) {
+  function listingIdentity<K extends ListingKind>(kind: K, prefix = currentPrefix.value) {
     return {
       accountId: configMap.value.alias,
       provider: currentPicBedName.value,
@@ -170,7 +170,7 @@ export function useBucketListing({
     await resetParam(true)
   }
 
-  function updatePagination(page: number, result: ListingResult) {
+  function updatePagination(page: number, result: ListingResult<'files'>) {
     const nextMarker = String(result.nextMarker ?? '')
     if (result.isTruncated && nextMarker && nextMarker === emptyTerminalMarker) {
       pageMarkers.splice(page)
@@ -225,7 +225,7 @@ export function useBucketListing({
     isShowLoadingPage.value = true
     // Start at the closest known cursor. Unseen pages must be discovered in provider order.
     let page = Math.min(targetPage, availablePageCount.value)
-    let previousPageResult: ListingResult | undefined
+    let previousPageResult: ListingResult<'files'> | undefined
     for (;;) {
       loadingPage.value = page
       const request = fileListings.begin(listingIdentity('files'))
@@ -406,7 +406,7 @@ export function useBucketListing({
     }
   }
 
-  function getBucketFileListBackStage(request: ListingRequest) {
+  function getBucketFileListBackStage(request: ListingRequest<'files'>) {
     isLoadingData.value = true
     try {
       const param = listingParams(request)
@@ -442,13 +442,13 @@ export function useBucketListing({
   }
 
   async function getBucketFileList(
-    request: ListingRequest,
+    request: ListingRequest<'files'>,
     page = currentPageNumber.value,
-  ): Promise<ListingResult | undefined> {
+  ): Promise<ListingResult<'files'> | undefined> {
     isLoadingData.value = true
-    let result: ListingResult
+    let result: ListingResult<'files'>
     try {
-      const response = await rendererIpc.triggerRPC<ListingResult>(
+      const response = await rendererIpc.triggerRPC<ListingResult<'files'>>(
         IRPCActionType.MANAGE_GET_BUCKET_FILE_LIST,
         request.accountId,
         listingParams(request, page),
@@ -520,7 +520,7 @@ export function useBucketListing({
       if (!entry?.cachedAt) return
       const age = Date.now() - entry.cachedAt
       if (age >= 0 && age < CACHE_TTL_MS && entry.context === cacheContext() && Array.isArray(entry.value?.fullList)) {
-        return entry.value.fullList as BucketFile[]
+        return entry.value.fullList
       }
     } catch {
       // A cache failure is a miss so remote storage remains accessible.
@@ -528,7 +528,7 @@ export function useBucketListing({
     }
   }
 
-  async function cacheFileList(target: { provider: string; key: string; context: string }, files: any[]) {
+  async function cacheFileList(target: { provider: string; key: string; context: string }, files: BucketFile[]) {
     try {
       const table = fileCacheDbInstance.table(target.provider)
       await table.put({

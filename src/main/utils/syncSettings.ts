@@ -20,13 +20,12 @@ import { GallerySyncError } from '../services/gallerySync/model'
 import { configurationKey, GallerySyncTransaction } from '../services/gallerySync/transaction'
 import { createGalleryTransport } from '../services/gallerySync/transport'
 
-const STORE_PATH = dataDir()
 const readFileAsBase64 = (filePath: string) => fs.readFileSync(filePath, { encoding: 'base64' })
 
 const getConfigFilePath = (fileName: string) => {
   if (fileName === 'data.json') return appConfigPath()
   if (fileName === 'manage.json') return manageConfigPath()
-  return path.join(STORE_PATH, fileName)
+  return path.join(dataDir(), fileName)
 }
 
 const isHttpResSuccess = (res: any) => res.status >= 200 && res.status < 300
@@ -366,7 +365,7 @@ async function downloadFile(fileName: string[]): Promise<number> {
 let gallerySync: GallerySyncTransaction | undefined
 const getGallerySync = () =>
   (gallerySync ??= new GallerySyncTransaction({
-    root: STORE_PATH,
+    root: dataDir(),
     transport: () => createGalleryTransport(getSyncConfig()),
     configurationKey: () => configurationKey(getSyncConfig()),
     getWatermark: () => picgo.getConfig<number>(configPaths.settings.lastSyncTime) || 0,

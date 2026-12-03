@@ -3,13 +3,19 @@ import { type Ref, ref, watch } from 'vue'
 import { rendererIpc } from '@/services/rendererIpc'
 import { MANAGE_DOWNLOAD_TASKS_CHANGED, MANAGE_UPLOAD_TASKS_CHANGED } from '#/constants/ipcChannels'
 import { IRPCActionType } from '#/constants/rpcActions'
-import type { TransferListKind, TransferTaskDiff, TransferTaskSnapshot } from '#/types/transferTasks'
+import type {
+  TransferListKind,
+  TransferTaskByKind,
+  TransferTaskDiff,
+  TransferTaskSnapshot,
+} from '#/types/transferTasks'
 
-export function useTransferTaskList<T extends IUploadTask | IDownloadTask>(
-  kind: TransferListKind,
-  list: Ref<T[]>,
+export function useTransferTaskList<K extends TransferListKind>(
+  kind: K,
+  list: Ref<TransferTaskByKind[NoInfer<K>][]>,
   enabled: () => boolean,
 ) {
+  type T = TransferTaskByKind[K]
   const failed = ref(false)
   let refreshCurrent = async () => {}
   watch(

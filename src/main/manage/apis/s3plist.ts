@@ -61,10 +61,10 @@ import {
   invalidateDogecloudTokens,
   isDogecloudAuthenticationError,
 } from '~/manage/utils/dogeAPI'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
 import { canWriteUtf8, encodeTags, isStrongETag } from '~/manage/utils/textEdit'
-import { MIB, scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
+import { MIB, scheduleUploadBatch, type UploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
 
 const isAwsS3Host = (host: string) => /(?:^|\.)s3(?:[.-][a-z0-9-]+)*\.(?:amazonaws\.com(?:\.cn)?|api\.aws)$/i.test(host)
@@ -207,7 +207,8 @@ class S3plistApi {
       }),
     )
 
-  formatFolder(item: CommonPrefix, slicedPrefix: string, urlPrefix: string): any {
+  formatFolder(item: CommonPrefix, slicedPrefix: string, urlPrefix: string) {
+    if (item.Prefix === undefined) throw new Error('Missing S3 directory prefix')
     return {
       Key: item.Prefix,
       url: item.Prefix ? getPublicObjectUrl(urlPrefix, item.Prefix) : '',
@@ -222,8 +223,9 @@ class S3plistApi {
     }
   }
 
-  formatFile(item: _Object, slicedPrefix: string, urlPrefix: string): any {
-    const fileName = item.Key?.replace(slicedPrefix, '')
+  formatFile(item: _Object, slicedPrefix: string, urlPrefix: string) {
+    if (item.Key === undefined) throw new Error('Missing S3 object key')
+    const fileName = item.Key.replace(slicedPrefix, '')
     return {
       ...item,
       key: item.Key,
@@ -231,7 +233,7 @@ class S3plistApi {
       fileName,
       fileSize: item.Size,
       formatedTime: new Date(item.LastModified!).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(fileName || ''),
@@ -324,7 +326,7 @@ class S3plistApi {
     }
   }
 
-  private async getBucketRegion(client: S3Client, bucketName: string | undefined): Promise<string | null> {
+  private async getBucketRegion(client: S3Client, bucketName: string): Promise<string | null> {
     try {
       const data = await client.send(new GetBucketLocationCommand({ Bucket: bucketName }))
       if (data.$metadata.httpStatusCode === 200) return data.LocationConstraint?.toLowerCase() || 'us-east-1'
@@ -338,7 +340,7 @@ class S3plistApi {
   /**
    * 获取存储桶列表
    */
-  async getBucketList(): Promise<ListingData> {
+  async getBucketList(): Promise<ListingData<'buckets'>> {
     try {
       if (this.dogeCloudSupport) {
         const res = await dogecloudApi('/oss/bucket/list.json', {}, false, this.accessKeyId, this.secretAccessKey)
@@ -377,17 +379,21 @@ class S3plistApi {
       const configuredRegion = this.region || (endpoint.toLowerCase().includes('cloudflarestorage') ? 'auto' : '')
       const fullList = []
       for (const bucket of buckets) {
+        if (!bucket.Name) continue
         const location = configuredRegion || (await this.getBucketRegion(client, bucket.Name))
         fullList.push({ Name: bucket.Name, CreationDate: bucket.CreationDate, Location: location })
       }
-      return { fullList, success: fullList.every(bucket => bucket.Location !== null) }
+      return {
+        fullList,
+        success: fullList.length === buckets.length && fullList.every(bucket => bucket.Location !== null),
+      }
     } catch (error) {
       this.logParam(error, 'getBucketList')
       return { fullList: [], success: false }
     }
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -397,8 +403,8 @@ class S3plistApi {
     const urlPrefix = configMap.customUrl || this.customUrl || `https://${bucket}.s3.amazonaws.com`
     let marker: string | undefined
     let res: ListObjectsV2CommandOutput
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -445,7 +451,7 @@ class S3plistApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -455,8 +461,8 @@ class S3plistApi {
     const urlPrefix = configMap.customUrl || this.customUrl || `https://${bucket}.s3.amazonaws.com`
     let marker: string | undefined
     let res: ListObjectsV2CommandOutput
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -508,7 +514,7 @@ class S3plistApi {
     result.fullList = []
   }
 
-  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<ListingData<'files'>> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -518,8 +524,8 @@ class S3plistApi {
     } = configMap
     const slicedPrefix = prefix.slice(1)
     const urlPrefix = configMap.customUrl || this.customUrl || `https://${bucket}.s3.amazonaws.com`
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       isTruncated: false,
       nextMarker: '',
       success: false,
@@ -876,7 +882,7 @@ class S3plistApi {
    * upload file
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       {
@@ -916,7 +922,8 @@ class S3plistApi {
           'authenticated-read',
           'bucket-owner-read',
           'bucket-owner-full-control',
-        ]
+        ] as const
+        const acl = allowedAcl.find(value => value === aclForUpload)
         await withUploadStream(filePath, signal, async source => {
           const transfer = new Upload({
             client,
@@ -929,7 +936,7 @@ class S3plistApi {
               Body: source,
               ContentLength: fileSize,
               ContentType: getFileMimeType(fileName),
-              ...(allowedAcl.includes(aclForUpload) ? { ACL: aclForUpload } : {}),
+              ...(acl && { ACL: acl }),
               Metadata: { description: 'uploaded by PicList' },
             },
           })
@@ -947,7 +954,7 @@ class S3plistApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, async (item, signal) => {
       const url = await this.getPreSignedUrl({ ...item, expires: 36000 }, signal)
       const sessionToken =

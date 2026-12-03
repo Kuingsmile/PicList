@@ -54,8 +54,6 @@ interface IDeviceFlowState {
   pollingTimer: NodeJS.Timeout | null
 }
 
-let authState: IGitHubAuthState | null = null
-
 let flowVersion = 0
 const deviceFlowState: IDeviceFlowState = {
   deviceCode: null,
@@ -75,19 +73,16 @@ function saveAuthState(state: IGitHubAuthState | null) {
     'scripts.githubToken': state?.accessToken ?? null,
     'scripts.githubUsername': state?.username ?? null,
   })
-  authState = state
 }
 
-function loadAuthState() {
+function loadAuthState(): IGitHubAuthState | null {
   const accessToken = picgo.getConfig<unknown>('scripts.githubToken')
   const username = picgo.getConfig<unknown>('scripts.githubUsername')
   if (isNonEmptyString(accessToken) && isNonEmptyString(username)) {
-    authState = { accessToken, username }
-  } else if (accessToken || username) {
-    saveAuthState(null)
-  } else {
-    authState = null
+    return { accessToken, username }
   }
+  if (accessToken || username) saveAuthState(null)
+  return null
 }
 
 async function fetchScriptsList(): Promise<IScriptMeta[]> {
@@ -313,6 +308,7 @@ async function shareScript(
   scriptPath: string[],
   metadata: { name: string; author: string; description: string },
 ): Promise<{ success: boolean; prUrl?: string; error?: string }> {
+  const authState = loadAuthState()
   if (!authState) {
     return { success: false, error: 'Not authenticated with GitHub' }
   }
@@ -419,8 +415,6 @@ async function shareScript(
   }
 }
 
-loadAuthState()
-
 const scriptMarketplaceRouter = new RPCRouter()
 
 const scriptMarketplaceRoutes = [
@@ -448,7 +442,7 @@ const scriptMarketplaceRoutes = [
   {
     action: IRPCActionType.SCRIPT_MARKETPLACE_CHECK_GITHUB_AUTH,
     handler: async () => {
-      loadAuthState()
+      const authState = loadAuthState()
       return {
         isAuthenticated: !!authState,
         username: authState?.username ?? null,

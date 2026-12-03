@@ -17,7 +17,7 @@ import { startFileServer } from '~/fileServer'
 import { startLocalFileServer } from '~/fileServer/localFileServer'
 import { initializeI18n } from '~/i18n'
 import { serveFilePreview, SFTP_PREVIEW_SCHEME } from '~/manage/filePreviewProtocol'
-import server from '~/server/index'
+import { getUploadServer } from '~/server'
 import clipboardWatcher from '~/services/clipboardWatcher'
 import { configPaths, type IConfigStruct } from '~/utils/configPaths'
 import { getUploadFiles } from '~/utils/handleArgv'
@@ -90,7 +90,7 @@ export const initializeStartup = () => {
 
   void updateChecker()
   process.nextTick(() => shortKeyHandler.init())
-  void server.startup()
+  void getUploadServer().startup()
   void startFileServer()
   void startLocalFileServer()
   if (process.env.NODE_ENV !== 'development') {

@@ -28,7 +28,7 @@
     "link": "node ./scripts/link.js",
     "lint": "eslint --ext .js,.jsx,.ts,.tsx,.vue src/ scripts/ .",
     "lint:dpdm": "dpdm -T --tsconfig ./tsconfig.json --no-tree --no-warning --exit-code circular:1 src/main/index.ts",
-    "lint:dpdm:renderer": "dpdm -T --tsconfig ./tsconfig.json --no-tree --no-warning --exit-code circular:1 src/renderer/main.ts",
+    "lint:dpdm:renderer": "node scripts/renderer-dependencies.mjs",
     "lint:fix": "eslint --fix --ext .js,.jsx,.ts,.tsx,.vue src/ scripts/ .",
     "lint:style": "pnpm lint:style:check --fix",
     "lint:style:check": "stylelint \"src/**/*.{vue,less,scss,css}\"",

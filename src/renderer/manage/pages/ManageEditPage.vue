@@ -368,7 +368,7 @@ function validateField(optionKey: string) {
     for (const rule of configOption.rule) {
       if (rule.validator) {
         try {
-          rule.validator(rule, value, (error: Error | null) => {
+          rule.validator(rule, value, error => {
             if (error) formErrors.value[optionKey] = error.message
           })
         } catch (e) {

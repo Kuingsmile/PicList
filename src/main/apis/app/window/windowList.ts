@@ -29,8 +29,6 @@ const getDefaultWindowSizes = (): { width: number; height: number } => {
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const preloadPath = fileURLToPath(new URL('../preload/index.mjs', import.meta.url))
 
-const { width: defaultWindowWidth, height: defaultWindowHeight } = getDefaultWindowSizes()
-
 const isDarwin = process.platform === 'darwin'
 
 // A popover under the macOS menu bar; a flyout above the Windows taskbar.
@@ -59,10 +57,9 @@ const trayWindowOptions = {
 }
 
 const settingWindowOptions = {
-  height: defaultWindowHeight,
-  width: defaultWindowWidth,
   show: false,
-  frame: true,
+  frame: isDarwin,
+  icon: isDarwin ? undefined : logo,
   center: true,
   fullscreenable: true,
   resizable: true,
@@ -79,11 +76,6 @@ const settingWindowOptions = {
     nodeIntegrationInWorker: false,
     webSecurity: false,
   },
-} as IBrowserWindowOptions
-
-if (process.platform !== 'darwin') {
-  settingWindowOptions.frame = false
-  settingWindowOptions.icon = logo
 }
 
 const miniWindowOptions = {
@@ -105,10 +97,6 @@ const miniWindowOptions = {
     nodeIntegrationInWorker: false,
   },
 } as IBrowserWindowOptions
-
-if (picgo.getConfig<boolean>(configPaths.settings.miniWindowOntop)) {
-  miniWindowOptions.alwaysOnTop = true
-}
 
 const renameWindowOptions = () =>
   ({
@@ -184,7 +172,7 @@ windowList.set(IWindowList.TRAY_WINDOW, {
 windowList.set(IWindowList.SETTING_WINDOW, {
   isValid: true,
   multiple: false,
-  options: () => settingWindowOptions,
+  options: () => ({ ...settingWindowOptions, ...getDefaultWindowSizes() }),
   callback(window) {
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       window.loadURL(`${process.env.ELECTRON_RENDERER_URL}#main-page/upload`)
@@ -222,7 +210,7 @@ windowList.set(IWindowList.SETTING_WINDOW, {
 windowList.set(IWindowList.MINI_WINDOW, {
   isValid: process.platform !== 'darwin',
   multiple: false,
-  options: () => miniWindowOptions,
+  options: () => ({ ...miniWindowOptions, alwaysOnTop: !!picgo.getConfig(configPaths.settings.miniWindowOntop) }),
   callback(window) {
     if (process.platform === 'linux') {
       const refreshTray = () => bus.emit(REFRESH_TRAY_MENU)

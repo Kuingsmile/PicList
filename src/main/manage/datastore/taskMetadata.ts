@@ -1,3 +1,4 @@
+import type { ManagementFailure } from '#/types/transferTasks'
 import { checkpointSource, isRecord, retainTaskHistory } from '~/services/taskCheckpoint'
 
 import { downloadRetryParams } from '../utils/downloadRetry'
@@ -7,29 +8,37 @@ export interface ManagementCheckpoint {
   downloadTaskQueue: IDownloadTask[]
 }
 
-const activeStatuses = ['queuing', 'uploading', 'downloading', 'paused']
-const terminalStatuses = ['uploaded', 'downloaded', 'failed', 'canceled']
-export const isTerminalManagementTask = (status: string) => terminalStatuses.includes(status)
-const stringFields = [
+type Task = IUploadTask | IDownloadTask
+type MetadataInput = Partial<Record<keyof IUploadTask | keyof IDownloadTask, unknown>>
+
+export const isTerminalManagementTask = (status: Task['status'] | undefined) =>
+  status === 'uploaded' || status === 'downloaded' || status === 'failed' || status === 'canceled'
+
+const commonStrings = ['provider', 'accountId', 'alias', 'finishTime'] as const
+const uploadStrings = ['targetFileBucket', 'targetFileRegion'] as const
+const downloadStrings = [
+  'sourceFileName',
+  'targetFilePath',
   'sourceId',
   'downloadRoot',
-  'downloadConflictPolicy',
   'retryCustomUrl',
   'retrySourceUrl',
-  'sourceFileName',
+] as const
+const timeFields = ['createdAt', 'completedAt', 'interruptedAt'] as const
+const metadataKeys = new Set<string>([
+  ...commonStrings,
+  ...uploadStrings,
+  ...downloadStrings,
+  ...timeFields,
   'sourceFilePath',
-  'targetFilePath',
-  'targetFileBucket',
-  'targetFileRegion',
-  'provider',
-  'accountId',
-  'alias',
-  'finishTime',
-]
-const timeFields = ['createdAt', 'completedAt', 'interruptedAt']
-const metadataKeys = new Set([...stringFields, ...timeFields, 'status', 'response', 'retryable'])
+  'downloadConflictPolicy',
+  'status',
+  'response',
+  'retryable',
+])
 export const isManagementMetadataKey = (key: string) => metadataKeys.has(key)
-const safeReasons = [
+
+const safeReasons: readonly ManagementFailure[] = [
   'interrupted',
   'file',
   'unsupported',
@@ -43,35 +52,84 @@ const safeReasons = [
   'response',
 ]
 
-export const retainManagementHistory = <T extends IUploadTask | IDownloadTask>(tasks: T[]): T[] =>
+export const retainManagementHistory = <T extends Task>(tasks: T[]): T[] =>
   retainTaskHistory(
     tasks,
-    task => terminalStatuses.includes(task.status),
+    task => isTerminalManagementTask(task.status),
     task => task.completedAt,
   )
 
-// Explicit allowlist: SDK responses, clients, sourceConfig, reseumConfig, signed URLs and cancel tokens are runtime only.
-export function managementTaskMetadata<T extends IUploadTask | IDownloadTask>(task: T): T {
-  const metadata: Record<string, unknown> = {
-    id: task.id,
-    status: task.status,
-    progress: ['uploaded', 'downloaded'].includes(task.status) ? 100 : 0,
+function stringMetadata<K extends keyof MetadataInput>(task: MetadataInput, keys: readonly K[]) {
+  const result: Partial<Record<K, string>> = {}
+  for (const key of keys) {
+    const value = task[key]
+    if (typeof value === 'string') result[key] = checkpointSource(value) ?? ''
   }
-  for (const key of stringFields) {
-    if (typeof task[key] === 'string') metadata[key] = checkpointSource(task[key]) ?? ''
-  }
+  return result
+}
+
+// Project both live tasks and legacy JSON through the same checkpoint allowlist.
+function commonMetadata(task: MetadataInput) {
+  if (typeof task.id !== 'string' || !task.id) throw new Error('Invalid management task')
+  const times: Partial<Record<(typeof timeFields)[number], number>> = {}
   for (const key of timeFields) {
-    if (typeof task[key] === 'number' && Number.isFinite(task[key])) metadata[key] = task[key]
+    const value = task[key]
+    if (typeof value === 'number' && Number.isFinite(value)) times[key] = value
   }
-  if (isRecord(task.response)) {
-    metadata.response = {
-      success: task.status === 'uploaded' || task.status === 'downloaded',
-      ...(safeReasons.includes(task.response.reason) ? { reason: task.response.reason } : {}),
-      ...(typeof task.response.skipped === 'boolean' ? { skipped: task.response.skipped } : {}),
-    }
+  const success = task.status === 'uploaded' || task.status === 'downloaded'
+  const response = task.response
+  const reason = isRecord(response) && safeReasons.find(value => value === response.reason)
+  return {
+    id: task.id,
+    progress: success ? 100 : 0,
+    ...stringMetadata(task, commonStrings),
+    ...times,
+    ...(isRecord(response) && {
+      response: {
+        success,
+        ...(reason && { reason }),
+        ...(typeof response.skipped === 'boolean' && { skipped: response.skipped }),
+      },
+    }),
+    ...(task.retryable === true && { retryable: true }),
   }
-  if (task.retryable === true) metadata.retryable = true
-  return metadata as T
+}
+
+function isSharedStatus(status: unknown) {
+  return status === 'queuing' || status === 'paused' || status === 'canceled' || status === 'failed'
+}
+
+export function uploadTaskMetadata(task: MetadataInput): IUploadTask {
+  const { status, sourceFilePath, sourceFileName, targetFilePath } = task
+  if (
+    (!isSharedStatus(status) && status !== 'uploaded' && status !== 'uploading') ||
+    typeof sourceFilePath !== 'string' ||
+    typeof sourceFileName !== 'string' ||
+    typeof targetFilePath !== 'string'
+  )
+    throw new Error('Invalid management task')
+  return {
+    ...commonMetadata(task),
+    ...stringMetadata(task, uploadStrings),
+    status,
+    sourceFilePath: checkpointSource(sourceFilePath) ?? '',
+    sourceFileName: checkpointSource(sourceFileName) ?? '',
+    targetFilePath: checkpointSource(targetFilePath) ?? '',
+  }
+}
+
+export function downloadTaskMetadata(task: MetadataInput): IDownloadTask {
+  const { status, downloadConflictPolicy } = task
+  if (!isSharedStatus(status) && status !== 'downloaded' && status !== 'downloading')
+    throw new Error('Invalid management task')
+  return {
+    ...commonMetadata(task),
+    ...stringMetadata(task, downloadStrings),
+    status,
+    ...((downloadConflictPolicy === 'rename' ||
+      downloadConflictPolicy === 'overwrite' ||
+      downloadConflictPolicy === 'skip') && { downloadConflictPolicy }),
+  }
 }
 
 export function decodeManagementCheckpoint(value: unknown, legacy: boolean): ManagementCheckpoint {
@@ -82,48 +140,35 @@ export function decodeManagementCheckpoint(value: unknown, legacy: boolean): Man
   if (!isRecord(value) || !Array.isArray(value.uploadTaskQueue) || !Array.isArray(value.downloadTaskQueue)) {
     throw new Error('Invalid management checkpoint')
   }
-  const restore = <T extends IUploadTask | IDownloadTask>(tasks: unknown[], upload: boolean): T[] => {
+  function restore<T extends Task>(tasks: unknown[], decode: (raw: MetadataInput) => T, onRestore?: (task: T) => void) {
     const ids = new Set<string>()
-    const statuses = [
-      'queuing',
-      'paused',
-      'failed',
-      'canceled',
-      ...(upload ? ['uploading', 'uploaded'] : ['downloading', 'downloaded']),
-    ]
     return retainManagementHistory(
-      tasks.map(task => {
-        if (
-          !isRecord(task) ||
-          typeof task.id !== 'string' ||
-          !task.id ||
-          !statuses.includes(task.status) ||
-          ids.has(task.id) ||
-          (upload && ['sourceFilePath', 'sourceFileName', 'targetFilePath'].some(key => typeof task[key] !== 'string'))
-        ) {
-          throw new Error('Invalid management task')
-        }
+      tasks.map(raw => {
+        if (!isRecord(raw)) throw new Error('Invalid management task')
+        const task = decode(raw)
+        if (ids.has(task.id)) throw new Error('Invalid management task')
         ids.add(task.id)
-        const restored = managementTaskMetadata(task as T)
-        if (activeStatuses.includes(task.status)) {
-          restored.status = 'failed'
-          restored.progress = 0
-          restored.response = { success: false, reason: 'interrupted' }
-          restored.retryable = true
-          restored.interruptedAt = Date.now()
-          restored.completedAt = restored.interruptedAt
-          restored.finishTime = new Date(restored.interruptedAt).toLocaleString()
+        if (!isTerminalManagementTask(task.status)) {
+          task.status = 'failed'
+          task.progress = 0
+          task.response = { success: false, reason: 'interrupted' }
+          task.retryable = true
+          task.interruptedAt = Date.now()
+          task.completedAt = task.interruptedAt
+          task.finishTime = new Date(task.interruptedAt).toLocaleString()
         } else {
           // Give legacy history without numeric timestamps a bounded lifetime.
-          restored.completedAt ??= Date.now()
+          task.completedAt ??= Date.now()
         }
-        if (!upload) restored.retryable = !!downloadRetryParams(restored)
-        return restored
+        onRestore?.(task)
+        return task
       }),
     )
   }
   return {
-    uploadTaskQueue: restore<IUploadTask>(value.uploadTaskQueue, true),
-    downloadTaskQueue: restore<IDownloadTask>(value.downloadTaskQueue, false),
+    uploadTaskQueue: restore(value.uploadTaskQueue, uploadTaskMetadata),
+    downloadTaskQueue: restore(value.downloadTaskQueue, downloadTaskMetadata, task => {
+      task.retryable = !!downloadRetryParams(task)
+    }),
   }
 }

@@ -1,11 +1,9 @@
 import { type IJSON, JSONStore } from '@piclist/store'
 
 class ManageDB {
-  readonly #ctx: IManageApiType
   readonly #db: JSONStore
-  constructor(ctx: IManageApiType) {
-    this.#ctx = ctx
-    this.#db = new JSONStore(this.#ctx.configPath)
+  constructor(configPath: string, logger: ILogger) {
+    this.#db = new JSONStore(configPath)
     const initParams: IStringKeyMap = {
       picBed: {},
       settings: {},
@@ -15,7 +13,7 @@ class ManageDB {
         try {
           this.#db.set(key, initParams[key])
         } catch (e: any) {
-          this.#ctx.logger.error(e)
+          logger.error(e)
           throw e
         }
       }

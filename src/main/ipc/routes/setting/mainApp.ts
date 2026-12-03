@@ -14,8 +14,6 @@ import { commitConfig } from '~/utils/commitConfig'
 import { getDirectoryTree } from '~/utils/filesystem'
 import { runScript } from '~/utils/runScript'
 
-const STORE_PATH = dataDir()
-
 export default [
   {
     action: IRPCActionType.PREVIEW_ADVANCED_RENAME,
@@ -61,7 +59,7 @@ export default [
           abFilePath = manageLogPath()
           break
         default:
-          abFilePath = path.join(STORE_PATH, args[0])
+          abFilePath = path.join(dataDir(), args[0])
       }
       if (!fs.existsSync(abFilePath)) {
         fs.writeFileSync(abFilePath, '')
@@ -72,7 +70,7 @@ export default [
   {
     action: IRPCActionType.READ_FILE_CONTENT,
     handler: async (_: IIPCEvent, args: [fileName: string]) => {
-      const abFilePath = path.join(STORE_PATH, args[0])
+      const abFilePath = path.join(dataDir(), args[0])
       if (!fs.existsSync(abFilePath)) {
         fs.writeFileSync(abFilePath, '')
       }
@@ -85,7 +83,7 @@ export default [
     handler: defineRpcHandler(
       IRPCActionType.WRITE_FILE_CONTENT,
       async (_: IIPCEvent, args: [fileName: string, content: string]) => {
-        const abFilePath = path.join(STORE_PATH, args[0])
+        const abFilePath = path.join(dataDir(), args[0])
         return await writeRpcFile(abFilePath, args[1])
       },
     ),
@@ -165,7 +163,7 @@ export default [
   {
     action: IRPCActionType.GET_FILES_STAT,
     handler: async (_: IIPCEvent, [filePaths, type]: [string[][], 'scripts' | 'config']) => {
-      const basePath = type === 'scripts' ? scriptsDir() : STORE_PATH
+      const basePath = type === 'scripts' ? scriptsDir() : dataDir()
       const result: IObj[] = []
       const statPromises = filePaths.map(async filePath => {
         const absolutePath = path.join(basePath, ...filePath)
@@ -193,7 +191,7 @@ export default [
     action: IRPCActionType.PICLIST_OPEN_DIRECTORY,
     handler: async (_: IIPCEvent, args: [dirPath?: string, inStorePath?: boolean]) => {
       const [dirPath, inStorePath = true] = args
-      const targetDir = inStorePath ? path.join(STORE_PATH, dirPath || '') : dirPath
+      const targetDir = inStorePath ? path.join(dataDir(), dirPath || '') : dirPath
       if (!targetDir) {
         return
       }

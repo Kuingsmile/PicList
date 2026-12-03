@@ -14,18 +14,15 @@ import { deleteChoosedFiles, handleResponse } from '~/server/utils'
 import {
   backgroundUploadPreferences,
   finalizeUpload,
-  loadUploadFinalization,
   UploadFinalizationError,
 } from '~/services/uploads/uploadFinalizer'
 import { UploadJob } from '~/services/uploads/uploadJob'
+import { loadUploadFinalization } from '~/services/uploads/uploadReceiptStore'
 import { isUploadUrl } from '~/services/uploads/uploadResult'
 import { AESHelper } from '~/utils/aesHelper'
 import type { IConfigStruct } from '~/utils/configPaths'
 
-const LOG_PATH = appLogPath()
-
-const uploadErrorMessage = `upload error. see ${LOG_PATH} for more detail.`
-const deleteErrorMessage = `delete error. see ${LOG_PATH} for more detail.`
+const errorMessage = (operation: 'upload' | 'delete') => `${operation} error. see ${appLogPath()} for more detail.`
 
 function respondToUpload(
   response: IHttpResponse,
@@ -35,7 +32,7 @@ function respondToUpload(
 ) {
   const urls = results.map(item => (useShortUrl ? item.fullResult.shortUrl || item.url : item.url))
   if (!urls.length || urls.length !== expectedCount || !urls.every(isUploadUrl)) {
-    handleResponse({ response, body: { success: false, message: uploadErrorMessage } })
+    handleResponse({ response, body: { success: false, message: errorMessage('upload') } })
     return
   }
   const fullResult = results.map(({ fullResult }) => {
@@ -140,7 +137,7 @@ async function handleUpload({
       response,
       body: {
         success: false,
-        message: uploadErrorMessage,
+        message: errorMessage('upload'),
       },
     })
   }
@@ -190,7 +187,7 @@ async function handleDelete({ response, list = [] }: { response: IHttpResponse; 
       response,
       body: {
         success: failCount === 0,
-        message: successCount ? `delete success: ${successCount}, fail: ${failCount}` : deleteErrorMessage,
+        message: successCount ? `delete success: ${successCount}, fail: ${failCount}` : errorMessage('delete'),
         result: filesToDelete.map((item, index) => ({ id: item.id, success: result[index] })),
       },
     })
@@ -200,7 +197,7 @@ async function handleDelete({ response, list = [] }: { response: IHttpResponse; 
       response,
       body: {
         success: false,
-        message: deleteErrorMessage,
+        message: errorMessage('delete'),
       },
     })
   }

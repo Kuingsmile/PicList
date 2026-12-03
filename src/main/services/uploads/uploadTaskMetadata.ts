@@ -3,7 +3,7 @@ import path from 'node:path'
 import { PicGoUtils } from 'piclist'
 
 import { checkpointSource, isRecord, retainTaskHistory } from '../taskCheckpoint'
-import { encryptFinalizationReceipt, isUploadFinalization } from './uploadFinalizer'
+import { encryptFinalizationReceipt, isUploadFinalization } from './uploadReceiptStore'
 import type { IUploadTaskItem, IUploadTaskQueueConfig } from './uploadTaskQueue'
 
 export interface UploadQueueCheckpoint {

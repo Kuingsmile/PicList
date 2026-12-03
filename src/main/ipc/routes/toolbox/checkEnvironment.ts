@@ -7,7 +7,7 @@ import fs from 'fs-extra'
 import { IToolboxItemCheckStatus, IToolboxItemType } from '#/constants/app'
 import { t } from '~/i18n'
 import { sendToolboxResWithType } from '~/ipc/routes/toolbox/utils'
-import server from '~/server'
+import { getUploadServer } from '~/server'
 
 function checkDataDirWritable(): IToolboxCheckRes {
   const dirPath = dataDir()
@@ -32,7 +32,7 @@ function checkDataDirWritable(): IToolboxCheckRes {
 }
 
 function checkUploadServer(): IToolboxCheckRes {
-  const { enabled, listening, configuredPort, port } = server.getStatus()
+  const { enabled, listening, configuredPort, port } = getUploadServer().getStatus()
   const type = IToolboxItemType.HAS_PROBLEM_WITH_UPLOAD_SERVER
   if (!enabled) {
     return { type, status: IToolboxItemCheckStatus.SUCCESS, msg: t('main.toolbox.uploadServerDisabledTips') }
@@ -71,7 +71,7 @@ export const checkEnvironmentMap: IToolboxCheckerMap<string> = {
 
 export const fixEnvironmentMap: IToolboxFixMap<string> = {
   [IToolboxItemType.HAS_PROBLEM_WITH_UPLOAD_SERVER]: async () => {
-    await server.restart()
+    await getUploadServer().restart()
     return checkUploadServer()
   },
 }

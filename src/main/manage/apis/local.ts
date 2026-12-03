@@ -7,12 +7,12 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import fs from 'fs-extra'
 
 import type { BucketTextWrite } from '#/bucketText'
-import { LISTING_PAGE_ITEMS } from '#/listing'
+import { LISTING_PAGE_ITEMS, type ListingData } from '#/listing'
 import type { ListingContext } from '~/manage/listingRequest'
 import { formatError } from '~/manage/utils/common'
-import { scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
-import { scheduleUploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
+import { scheduleUploadBatch, type UploadBatch, withUploadStream } from '~/manage/utils/uploadFile'
 import { editExistingFile, getLocalRevision, isEditDirectory, recoverLocalEdit } from '~/utils/editExistingFile'
 import { isImage } from '~/utils/filesystem'
 import { scopedLocalPath, unlinkScopedLocalFile } from '~/utils/scopedPath'
@@ -57,7 +57,11 @@ class LocalApi {
    * Never follow links (including junctions); inaccessible or vanished entries fail the listing.
    * Keep only pending directory paths, not the contents of the tree.
    */
-  private async *walkDirectory(prefix: string, listing: ListingContext, recursive: boolean) {
+  private async *walkDirectory(
+    prefix: string,
+    listing: Pick<ListingContext<'files'>, 'signal' | 'wait'>,
+    recursive: boolean,
+  ) {
     // A trailing separator can make lstat follow the final link. Preserve filesystem roots.
     prefix = path.normalize(prefix)
     const root = path.parse(prefix).root
@@ -145,7 +149,7 @@ class LocalApi {
       fileSize: item.size,
       Key: key,
       formatedTime: new Date(item.mtime).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(fileName),
@@ -153,11 +157,11 @@ class LocalApi {
     }
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const { prefix, customUrl = '' } = configMap
     const urlPrefix = customUrl.replace(/\/+$/, '')
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -181,7 +185,7 @@ class LocalApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { customUrl = '', prefix } = configMap
     const urlPrefix = customUrl.replace(/\/+$/, '')
     let webPath = configMap.webPath || ''
@@ -189,8 +193,8 @@ class LocalApi {
       webPath = webPath.replace(/^\/+|\/+$/, '')
     }
 
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -274,7 +278,7 @@ class LocalApi {
     return editExistingFile(await this.scopedPath(key), original, content, fileRevision)
   }
 
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       { provider: 'local', account: ['local'] },
@@ -313,7 +317,7 @@ class LocalApi {
     return result
   }
 
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleDownloadBatch(
       configMap,
       this.logger,

@@ -36,13 +36,6 @@ class ShortKeyHandler {
     },
   })
 
-  constructor() {
-    bus.on(TOGGLE_SHORTKEY_MODIFIED_MODE, flag => {
-      this.registry.setPaused(flag === true)
-      this.changed()
-    })
-  }
-
   private configs(): Record<string, ShortcutConfig> {
     return picgo.getConfig<IShortKeyConfigs>(configPaths.settings.shortKey._path) || {}
   }
@@ -60,6 +53,10 @@ class ShortKeyHandler {
   }
 
   private async initialize() {
+    bus.on(TOGGLE_SHORTKEY_MODIFIED_MODE, flag => {
+      this.registry.setPaused(flag === true)
+      this.changed()
+    })
     const configs = this.configs()
     if (!configs['picgo:upload']) {
       commitConfig(picgo, {

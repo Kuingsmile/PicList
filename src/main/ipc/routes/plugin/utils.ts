@@ -15,8 +15,6 @@ import { ICOREBuildInEvent, IPicGoHelperType, IWindowList } from '~/constants'
 import { t } from '~/i18n'
 import { showNotification } from '~/utils/notifications'
 
-const STORE_PATH = dataDir()
-
 // get uploader or transformer config
 const getConfig = (name: string, type: keyof typeof IPicGoHelperType, ctx: PicGoCore) => {
   let config: any[] = []
@@ -61,7 +59,7 @@ const getPluginList = async (): Promise<IPicGoPlugin[]> => {
   for (const fullName of pluginList) {
     try {
       const plugin = (await picgo.pluginLoader.getPlugin(fullName))!
-      const pluginPath = path.join(STORE_PATH, `/node_modules/${fullName}`)
+      const pluginPath = path.join(dataDir(), 'node_modules', fullName)
       const pluginPKGPath = path.join(pluginPath, 'package.json')
       if (!fs.existsSync(pluginPKGPath)) {
         continue

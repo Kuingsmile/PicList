@@ -1,24 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { EventEmitter } from 'node:events'
-import { homedir } from 'node:os'
-import path from 'node:path'
 
-import { manageConfigPath } from '@core/datastore/dirs'
 import windowManager from 'apis/app/window/windowManager'
-import fs from 'fs-extra'
-import { get, has, set, toPath, unset } from 'lodash-es'
 
 import { type BucketTextTarget, type BucketTextWrite, isBucketTextFile } from '#/bucketText'
 import { getProviderCapabilities, isManageProvider, type ManageProvider } from '#/providerCapabilities'
+import type { DownloadBatch, UploadFile } from '#/types/transferTasks'
 import { ResourceCache } from '#/utils/resourceCache'
 import { IWindowList } from '~/constants'
 import API from '~/manage/apis/api'
-import ManageDB from '~/manage/datastore/db'
-import { manageDbChecker } from '~/manage/datastore/dbChecker'
-import { formatError, isInputConfigValid } from '~/manage/utils/common'
+import { formatError } from '~/manage/utils/common'
 import { deletionError } from '~/manage/utils/deleteObjects'
-import { invalidateDogecloudTokens } from '~/manage/utils/dogeAPI'
-import { ManageLogger } from '~/manage/utils/logger'
+import type { ManageLogger } from '~/manage/utils/logger'
 import { isStrongETag } from '~/manage/utils/textEdit'
 
 import {
@@ -30,77 +22,43 @@ import {
   mergeDeleteResults,
 } from '../../shared/deletion'
 import { isListingRequest, listingChannels, type ListingData, type ListingRequest } from '../../shared/listing'
-import { ClientRegistry } from './clientRegistry'
-import { runListingRequest } from './listingRequest'
-import { transferScheduler } from './transferScheduler'
+import { type ListingContext, runListingRequest } from './listingRequest'
+import type { retryDownloadId } from './utils/downloadRetry'
 
-manageDbChecker()
+const listingKinds = {
+  getBucketList: 'buckets',
+  getBucketFileList: 'files',
+  getBucketListBackstage: 'files',
+  getBucketListRecursively: 'download',
+} as const
 
-export class ManageApi extends EventEmitter implements IManageApiType {
-  private _config!: Partial<IManageConfigType>
-  private db!: ManageDB
-  currentPicBed: string
-  configPath: string
-  baseDir!: string
-  logger: ManageLogger
-  currentPicBedConfig: IPicBedMangeConfig
+type ListingMethod = keyof typeof listingKinds
+type MethodKind<M extends ListingMethod> = (typeof listingKinds)[M]
+
+/** Bucket operations share a client and cancellation signal for one account snapshot. */
+export class ManageApi implements IManageApiType {
+  private readonly currentPicBedConfig: IPicBedMangeConfig
+
+  get picBedName(): string | undefined {
+    return this.currentPicBedConfig.picBedName
+  }
 
   private get capabilities() {
     return getProviderCapabilities(this.currentPicBedConfig.picBedName, process.platform)
   }
 
   private readonly signedUrls = new ResourceCache<string>(512, () => 1)
-  private readonly accounts = new ClientRegistry<ManageApi>()
   private readonly lifetime = new AbortController()
   private readonly accountVersion = randomUUID()
   private readonly pendingTextWrites = new Set<string>()
-  private provider?: Promise<any>
-  private fileVersion?: string
-  private refreshing?: Promise<void>
+  private provider?: ReturnType<(typeof API)[keyof typeof API]>
 
   constructor(
-    currentPicBed: string = '',
-    private readonly owner?: ManageApi,
+    private readonly currentPicBed: string,
+    config: IPicBedMangeConfig | undefined,
+    private readonly logger: ManageLogger,
   ) {
-    super()
-    this.currentPicBed = currentPicBed || 'placeholder'
-    if (owner) {
-      this.configPath = owner.configPath
-      this.baseDir = owner.baseDir
-      this.db = owner.db
-      this.logger = owner.logger
-      this.currentPicBedConfig = structuredClone(owner.getPicBedConfig(currentPicBed)) ?? {}
-      return
-    }
-    this.configPath = manageConfigPath()
-    this.initConfigPath()
-    this.logger = new ManageLogger(this)
-    this.initconfig()
-    this.currentPicBedConfig = this.getPicBedConfig(this.currentPicBed) ?? {}
-  }
-
-  forAccount(id: string) {
-    this.lifetime.signal.throwIfAborted()
-    return this.accounts.get(id, this.getPicBedConfig(id), () => new ManageApi(id, this))
-  }
-
-  // Imports, sync and external editors can replace manage.json without going through saveConfig.
-  refreshIfChanged(): Promise<void> {
-    this.refreshing ??= fs.promises
-      .stat(this.configPath, { bigint: true })
-      .then(stat => {
-        const version = `${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
-        if (version !== this.fileVersion) {
-          this.applyConfigUpdate(() => {
-            this._config = this.db.read(true) as IManageConfigType
-          })
-          this.fileVersion = version
-        }
-      })
-      .finally(() => {
-        this.refreshing = undefined
-      })
-    return this.refreshing
+    this.currentPicBedConfig = structuredClone(config ?? {})
   }
 
   get signal() {
@@ -110,13 +68,10 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   async destroy() {
     this.lifetime.abort()
     this.signedUrls.clear()
-    await Promise.all([
-      this.accounts.destroy(),
-      this.provider?.then(
-        client => client.destroy?.(),
-        () => {},
-      ),
-    ])
+    await this.provider?.then(
+      client => 'destroy' in client && client.destroy(),
+      () => {},
+    )
   }
 
   getMsgParam(method: string) {
@@ -241,60 +196,28 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     }
   }
 
-  private async executeListing(
+  private async executeListing<M extends ListingMethod>(
     param: IStringKeyMap | undefined,
-    kind: ListingRequest['kind'],
-    method: string,
-    stream = false,
+    method: M,
+    operation: (
+      params: IStringKeyMap,
+      listing: ListingContext<MethodKind<M>>,
+    ) => Promise<ListingData<MethodKind<M>> | void>,
   ) {
-    const region = param?.bucketConfig?.Location
-    const branch = param?.customUrl
+    const kind = listingKinds[method]
+    const stream = method === 'getBucketListBackstage' || method === 'getBucketListRecursively'
     if (!isListingRequest(param) || param.accountId !== this.currentPicBed || param.kind !== kind) {
       throw new Error('Invalid listing request identity')
     }
     const { requestId, accountId, provider, bucketName, prefix } = param
-    const request: ListingRequest = { requestId, accountId, provider, bucketName, prefix, kind }
+    const request: ListingRequest<MethodKind<M>> = { requestId, accountId, provider, bucketName, prefix, kind }
     const window = stream ? windowManager.get(IWindowList.SETTING_WINDOW) : undefined
     return runListingRequest(
       request,
       async listing => {
         if (stream && (!window || window.webContents.isDestroyed())) throw new Error('Listing window is unavailable')
-        if (provider !== this.currentPicBedConfig?.picBedName) throw new Error('Listing account is unavailable')
-        if (kind === 'buckets') return this.listBuckets()
-        const client = await this.createClient()
-        if (typeof client[method] !== 'function') throw new Error('Unsupported listing operation')
-        if (kind !== 'files' || !this.capabilities.canEditText) return client[method](param, listing)
-        const withEditTargets = (page: ListingData) => {
-          for (const item of page.fullList) {
-            if (
-              item.isDir ||
-              !isBucketTextFile(item.key) ||
-              (provider === 's3plist' &&
-                (!client.conditionalTextWrites ||
-                  !isStrongETag(item.ETag) ||
-                  item.key.split('/').some((part: string) => part === '.' || part === '..'))) ||
-              (provider === 'webdavplist' && (!item.etag || item.etag.startsWith('W/'))) ||
-              (provider === 'github' && !['100644', '100755'].includes(item.mode))
-            )
-              continue
-            item.textTarget = {
-              alias: accountId,
-              accountVersion: this.accountVersion,
-              bucketName,
-              region,
-              key: item.key,
-              githubBranch: provider === 'github' ? branch : undefined,
-              sha: item.sha,
-              etag: item.ETag || item.etag || item.hash,
-            } satisfies BucketTextTarget
-          }
-          return page
-        }
-        const result = await client[method](param, {
-          ...listing,
-          publish: (page: ListingData) => listing.publish(withEditTargets(page)),
-        })
-        return result && withEditTargets(result)
+        if (provider !== this.currentPicBedConfig.picBedName) throw new Error('Listing account is unavailable')
+        return operation(param, listing)
       },
       stream ? result => window?.webContents.send(listingChannels(kind).result, result) : undefined,
       error => this.errorMsg(error, this.getMsgParam(method)),
@@ -302,114 +225,54 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
   }
 
-  private getPicBedConfig(picBedName: string): IPicBedMangeConfig | undefined {
-    const accounts = this.getConfig<IManageConfigType['picBed']>('picBed')
-    return accounts && Object.hasOwn(accounts, picBedName) ? accounts[picBedName] : undefined
-  }
-
-  private initConfigPath(): void {
-    if (this.configPath === '') {
-      this.configPath = `${homedir()}/.piclist/manage.json`
-    }
-    if (path.extname(this.configPath).toUpperCase() !== '.JSON') {
-      this.configPath = ''
-      throw Error('The configuration file only supports JSON format.')
-    }
-    this.baseDir = path.dirname(this.configPath)
-    const exist = fs.pathExistsSync(this.configPath)
-    if (!exist) {
-      fs.ensureFileSync(this.configPath)
-    }
-  }
-
-  private initconfig(): void {
-    this.db = new ManageDB(this)
-    this._config = this.db.read(true) as IManageConfigType
-  }
-
-  getConfig<T>(name?: string): T {
-    if (this.owner) return this.owner.getConfig<T>(name)
-    if (!name) {
-      return this._config as unknown as T
-    }
-    return get(this._config, name)
-  }
-
-  saveConfig(config: IStringKeyMap): void {
-    if (this.owner) return this.owner.saveConfig(config)
-    if (!isInputConfigValid(config)) {
-      this.logger.warn('the format of config is invalid, please provide object')
-      return
-    }
-    this.db.saveConfig(config)
-    this.setConfig(config)
-    this.configureTransfers()
-  }
-
-  removeConfig(key: string, propName: string): void {
-    if (this.owner) return this.owner.removeConfig(key, propName)
-    if (!key || !propName) {
-      return
-    }
-    this.db.unset(key, propName)
-    this.unsetConfig(key, propName)
-  }
-
-  setConfig(config: IStringKeyMap): void {
-    if (this.owner) return this.owner.setConfig(config)
-    if (!isInputConfigValid(config)) {
-      this.logger.warn('the format of config is invalid, please provide object')
-      return
-    }
-    this.applyConfigUpdate(() => {
-      Object.keys(config).forEach((name: string) => {
-        set(this._config, name, config[name])
-      })
-    })
-  }
-
-  unsetConfig(key: string, propName: string): void {
-    if (this.owner) return this.owner.unsetConfig(key, propName)
-    if (!key || !propName) return
-    this.applyConfigUpdate(() => {
-      if (!has(this._config, key)) return
-      const target = this.getConfig<object>(key)
-      if (!has(target, propName)) return
-      const parts = Object.hasOwn(target, propName) ? [propName] : toPath(propName)
-      const index = parts.at(-1)!
-      const parent = parts.length === 1 ? target : get(target, parts.slice(0, -1))
-      if (Array.isArray(parent) && /^(0|[1-9]\d*)$/.test(index) && Number(index) < parent.length) {
-        parent.splice(Number(index), 1)
-      } else {
-        unset(target, parts)
+  private async listFiles(
+    param: IStringKeyMap,
+    listing: ListingContext<'files'>,
+    method: 'getBucketListBackstage' | 'getBucketFileList',
+  ) {
+    const client = await this.createClient()
+    const { provider } = param
+    const { canEditText } = this.capabilities
+    const withEditTargets = (page: ListingData<'files'>) => {
+      if (!canEditText) return page
+      for (const item of page.fullList) {
+        if (item.isDir || !isBucketTextFile(item.key)) continue
+        const s3Tag = 'ETag' in item && typeof item.ETag === 'string' ? item.ETag : undefined
+        const etag = 'etag' in item && typeof item.etag === 'string' ? item.etag : undefined
+        const hash = 'hash' in item && typeof item.hash === 'string' ? item.hash : undefined
+        if (
+          (provider === 's3plist' &&
+            (!('conditionalTextWrites' in client && client.conditionalTextWrites) ||
+              !isStrongETag(s3Tag) ||
+              item.key.split('/').some(part => part === '.' || part === '..'))) ||
+          (provider === 'webdavplist' && (!etag || etag.startsWith('W/'))) ||
+          (provider === 'github' && (!('mode' in item) || (item.mode !== '100644' && item.mode !== '100755')))
+        )
+          continue
+        item.textTarget = {
+          alias: param.accountId,
+          accountVersion: this.accountVersion,
+          bucketName: param.bucketName,
+          region: param.bucketConfig?.Location,
+          key: item.key,
+          githubBranch: provider === 'github' ? param.customUrl : undefined,
+          sha: item.sha,
+          etag: s3Tag || etag || hash,
+        } satisfies BucketTextTarget
       }
-    })
-  }
-
-  private applyConfigUpdate(update: () => void): void {
-    const previous = Object.entries(this._config.picBed || {})
-      .filter(([, config]) => config?.picBedName === 's3plist' && config.dogeCloudSupport)
-      .map(([name, config]) => ({ name, accessKey: config.accessKeyId, secretKey: config.secretAccessKey }))
-    update()
-    this.accounts.reconcile(id => this.getPicBedConfig(id))
-    for (const { name, accessKey, secretKey } of previous) {
-      const current = this.getPicBedConfig(name)
-      if (
-        current?.picBedName !== 's3plist' ||
-        !current.dogeCloudSupport ||
-        current.accessKeyId !== accessKey ||
-        current.secretAccessKey !== secretKey
-      ) {
-        invalidateDogecloudTokens(accessKey, secretKey)
-      }
+      return page
     }
+    const context = { ...listing, publish: (page: ListingData<'files'>) => listing.publish(withEditTargets(page)) }
+    if (method === 'getBucketListBackstage') return client.getBucketListBackstage(param, context)
+    if (!('getBucketFileList' in client)) throw new Error('Unsupported listing operation')
+    return withEditTargets(await client.getBucketFileList(param, context))
   }
 
-  async getBucketList(param?: IStringKeyMap): Promise<any> {
-    return this.executeListing(param, 'buckets', 'getBucketList')
+  async getBucketList(param?: IStringKeyMap) {
+    return this.executeListing(param, 'getBucketList', () => this.listBuckets())
   }
 
-  private async listBuckets(): Promise<ListingData> {
+  private async listBuckets(): Promise<ListingData<'buckets'>> {
     const provider = this.currentPicBedConfig.picBedName
     if (!isManageProvider(provider)) throw new Error('Unsupported listing operation')
     const staticBuckets = {
@@ -424,7 +287,9 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     if (staticResult) return { fullList: staticResult, success: true }
 
     const client = await this.createClient()
+    if (!('getBucketList' in client)) throw new Error('Unsupported listing operation')
     const result = await client.getBucketList()
+    if (typeof result === 'string') throw new Error('Unsupported bucket listing')
     return Array.isArray(result) ? { fullList: result, success: true } : result
   }
 
@@ -491,8 +356,12 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
   }
 
-  async getBucketListRecursively(param?: IStringKeyMap): Promise<IStringKeyMap | IManageError> {
-    return this.executeListing(param, 'download', 'getBucketListRecursively', true)
+  async getBucketListRecursively(param?: IStringKeyMap) {
+    return this.executeListing(param, 'getBucketListRecursively', async (params, listing) => {
+      const client = await this.createClient()
+      if (!('getBucketListRecursively' in client)) throw new Error('Unsupported listing operation')
+      return client.getBucketListRecursively(params, listing)
+    })
   }
 
   /**
@@ -500,8 +369,10 @@ export class ManageApi extends EventEmitter implements IManageApiType {
    * @param param
    * @returns
    */
-  async getBucketListBackstage(param?: IStringKeyMap): Promise<IStringKeyMap | IManageError> {
-    return this.executeListing(param, 'files', 'getBucketListBackstage', true)
+  async getBucketListBackstage(param?: IStringKeyMap) {
+    return this.executeListing(param, 'getBucketListBackstage', (params, listing) =>
+      this.listFiles(params, listing, 'getBucketListBackstage'),
+    )
   }
 
   /**
@@ -513,8 +384,10 @@ export class ManageApi extends EventEmitter implements IManageApiType {
    * isDir: 是否是文件夹
    * fileSize: 文件大小
    **/
-  async getBucketFileList(param?: IStringKeyMap): Promise<IStringKeyMap | IManageError> {
-    return this.executeListing(param, 'files', 'getBucketFileList')
+  async getBucketFileList(param?: IStringKeyMap) {
+    return this.executeListing(param, 'getBucketFileList', (params, listing) =>
+      this.listFiles(params, listing, 'getBucketFileList'),
+    )
   }
 
   async deleteBucketFile(param?: IStringKeyMap): Promise<DeleteResult> {
@@ -590,8 +463,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
   }
 
-  async downloadBucketFile(param?: IStringKeyMap): Promise<boolean> {
-    this.configureTransfers()
+  async downloadBucketFile(param: DownloadBatch & { [retryDownloadId]?: string }): Promise<boolean> {
     return this.executeWithClient(
       isManageProvider(this.currentPicBedConfig.picBedName),
       'downloadBucketFile',
@@ -619,24 +491,13 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
   }
 
-  async uploadBucketFile(param?: IStringKeyMap): Promise<boolean> {
-    this.configureTransfers()
+  async uploadBucketFile(param: { fileArray: UploadFile[] }): Promise<boolean> {
     return this.executeWithClient(
       isManageProvider(this.currentPicBedConfig.picBedName),
       'uploadBucketFile',
       client => client.uploadBucketFile({ ...param, accountId: this.currentPicBed, signal: this.lifetime.signal }),
       false,
     )
-  }
-
-  private configureTransfers(): void {
-    const settings = this.getConfig<Record<string, number>>('settings') || {}
-    transferScheduler.configure({
-      globalConcurrency: settings.uploadConcurrency,
-      accountConcurrency: settings.uploadAccountConcurrency,
-      memoryBytes: settings.uploadMemoryMB === undefined ? undefined : settings.uploadMemoryMB * 1024 * 1024,
-      multipartConcurrency: settings.uploadMultipartConcurrency,
-    })
   }
 
   async getTextRevision(target: BucketTextTarget): Promise<string | undefined> {
@@ -652,7 +513,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
     )
       return
     const client = await this.createClient()
-    return client.getTextRevision(target.key)
+    if ('getTextRevision' in client) return client.getTextRevision(target.key)
   }
 
   async saveBucketText(request: BucketTextWrite): Promise<boolean> {
@@ -688,6 +549,7 @@ export class ManageApi extends EventEmitter implements IManageApiType {
   async getFilePreview(key: string, request: Request, signal: AbortSignal): Promise<Response> {
     if (this.currentPicBedConfig?.picBedName !== 'sftp') throw new Error('Unsupported preview provider')
     const client = await this.createClient()
+    if (!('getFilePreview' in client)) throw new Error('Unsupported preview provider')
     return client.getFilePreview(key, request, AbortSignal.any([this.lifetime.signal, signal, request.signal]))
   }
 

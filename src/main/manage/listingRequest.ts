@@ -8,35 +8,38 @@ import {
   LISTING_PAGE_ITEMS,
   LISTING_PROGRESS_INTERVAL_MS,
   listingChannels,
+  listingCompletion,
   type ListingData,
   listingItemKey,
+  type ListingItems,
+  type ListingKind,
   type ListingRequest,
   type ListingResult,
   type ListingUpdate,
   sameListingRequest,
 } from '../../shared/listing'
 
-export interface ListingContext {
+export interface ListingContext<K extends ListingKind> {
   signal: AbortSignal
   /** Publish only new objects and await backpressure before fetching another provider page. */
-  publish: (data: ListingData) => Promise<void>
+  publish: (data: ListingData<K>) => Promise<void>
   /** Stop waiting even when a provider SDK cannot abort its underlying request. */
   wait: <T>(operation: () => PromiseLike<T>) => Promise<T>
 }
 
 /** One acknowledged page in flight. Retains keys and a bounded buffer, never earlier objects. */
-export async function runListingRequest(
-  request: ListingRequest,
-  operation: (context: ListingContext) => Promise<ListingData | void>,
-  send?: (result: ListingUpdate) => void,
+export async function runListingRequest<K extends ListingKind>(
+  request: ListingRequest<K>,
+  operation: (context: ListingContext<NoInfer<K>>) => Promise<ListingData<NoInfer<K>> | void>,
+  send?: (result: ListingUpdate<K>) => void,
   onError?: (error: unknown) => void,
   options: { sender?: WebContents; ackTimeoutMs?: number; signal?: AbortSignal } = {},
-): Promise<ListingResult> {
+): Promise<ListingResult<K>> {
   const controller = new AbortController()
   const { signal } = controller
   const channels = listingChannels(request.kind)
   const seen = new Set<string>()
-  let pending: any[] = []
+  let pending: ListingItems[K][] = []
   let pendingBytes = 2
   let inFlight: Promise<void> | undefined
   let sequence = 0
@@ -44,7 +47,8 @@ export async function runListingRequest(
   let lastProgress = 0
   let cancelled = false
   let acknowledgement: { sequence: number; resolve: () => void } | undefined
-  let latest: ListingResult = { ...request, fullList: [], success: false, finished: false, phase: 'page' }
+  let latest: ListingData<K> = { fullList: [], success: false }
+  let terminal: ListingResult<K> | undefined
 
   const matchesSender = (event: { sender?: WebContents }) => !options.sender || event.sender === options.sender
   const cancel = (event: { sender?: WebContents }, value: unknown) => {
@@ -54,13 +58,13 @@ export async function runListingRequest(
     cancelled = true
     controller.abort()
   }
-  const acknowledge = (event: { sender?: WebContents }, value: any) => {
-    const ackSequence = value?.sequence
+  const acknowledge = (event: { sender?: WebContents }, value: unknown) => {
+    const ackSequence = value && typeof value === 'object' && 'sequence' in value ? value.sequence : undefined
     if (matchesSender(event) && sameListingRequest(request, value) && ackSequence === acknowledgement?.sequence) {
       acknowledgement?.resolve()
     }
   }
-  const wait: ListingContext['wait'] = async operation => {
+  const wait: ListingContext<K>['wait'] = async operation => {
     signal.throwIfAborted()
     let rejectAbort!: (error: unknown) => void
     const aborted = new Promise<never>((_resolve, reject) => {
@@ -82,28 +86,12 @@ export async function runListingRequest(
       signal.removeEventListener('abort', onAbort)
     }
   }
-  const finish = (phase: ListingResult['phase'], data?: ListingData) => {
-    if (latest.finished) return
-    latest = {
-      ...data,
-      ...request,
-      fullList: send ? [] : (data?.fullList ?? []),
-      phase,
-      finished: true,
-      success: phase === 'complete',
-      ...(phase === 'error' ? { error: 'LISTING_FAILED' as const } : {}),
-    }
-    // Terminal markers never re-send objects, and do not require an acknowledgement.
-    send?.({
-      ...request,
-      items: [],
-      sequence: ++sequence,
-      total,
-      phase,
-      finished: true,
-      success: latest.success,
-      ...(latest.error ? { error: latest.error } : {}),
-    })
+  const finish = (phase: ListingResult<K>['phase'], data?: ListingData<K>) => {
+    if (terminal) return terminal
+    const completion = listingCompletion[phase]
+    terminal = { ...data, ...request, fullList: send ? [] : (data?.fullList ?? []), ...completion }
+    send?.({ ...request, items: [], sequence: ++sequence, total, ...completion })
+    return terminal
   }
   const flush = async () => {
     if (!pending.length) return
@@ -113,7 +101,7 @@ export async function runListingRequest(
     pending = []
     pendingBytes = 2
     total += items.length
-    const page: ListingUpdate = {
+    const page: ListingUpdate<K> = {
       ...request,
       items,
       sequence: ++sequence,
@@ -143,7 +131,7 @@ export async function runListingRequest(
   }
 
   // Size a group once on the normal path. Split only when the exact UTF-8 JSON budget requires it.
-  const append = async (items: any[]): Promise<void> => {
+  const append = async (items: ListingItems[K][]): Promise<void> => {
     if (!items.length) return
     const bytes = Buffer.byteLength(JSON.stringify(items))
     if (bytes > LISTING_PAGE_BYTES) {
@@ -161,11 +149,11 @@ export async function runListingRequest(
     if (pending.length === LISTING_PAGE_ITEMS) await flush()
   }
 
-  const context: ListingContext = {
+  const context: ListingContext<K> = {
     signal,
     wait,
     async publish(data) {
-      if (signal.aborted || latest.finished) return
+      if (signal.aborted || terminal) return
       if (!send) {
         latest = { ...latest, ...data, fullList: [...data.fullList], finished: false }
         if (data.finished) finish(data.success ? 'complete' : 'error', latest)
@@ -202,7 +190,7 @@ export async function runListingRequest(
   options.sender?.once('did-start-navigation', stop)
   try {
     const result = await wait(() => operation(context))
-    if (!latest.finished) await context.publish({ ...(result ?? latest), finished: true })
+    if (!terminal) await context.publish({ ...(result ?? latest), finished: true })
   } catch (error) {
     if (!cancelled) onError?.(error)
     // Preserve buffered partial results on provider failure. A dead/slow consumer or cancellation
@@ -226,5 +214,5 @@ export async function runListingRequest(
     options.sender?.removeListener('render-process-gone', stop)
     options.sender?.removeListener('did-start-navigation', stop)
   }
-  return latest
+  return terminal ?? finish(cancelled ? 'cancelled' : 'error')
 }

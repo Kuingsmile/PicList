@@ -14,19 +14,18 @@ import { getUploadTaskStats } from '#/utils/uploadTask'
 import { IWindowList } from '~/constants'
 import { t } from '~/i18n/index'
 import { TaskCheckpoint, writeAtomicTaskFile } from '~/services/taskCheckpoint'
+import { createUploadFinalization, finalizeUpload } from '~/services/uploads/uploadFinalizer'
+import { sendToWindow, UploadJob, UploadJobError } from '~/services/uploads/uploadJob'
 import {
   assertFinalizationStorageAvailable,
-  createUploadFinalization,
   FinalizationStorageUnavailableError,
-  finalizeUpload,
   isUploadFinalization,
   loadUploadFinalization,
   protectQueueFinalizations,
   recoverFinalizationReceipt,
   saveUploadFinalization,
   type UploadFinalization,
-} from '~/services/uploads/uploadFinalizer'
-import { sendToWindow, UploadJob, UploadJobError } from '~/services/uploads/uploadJob'
+} from '~/services/uploads/uploadReceiptStore'
 import {
   decodeUploadCheckpoint,
   normalizeUploadInterval,
@@ -61,7 +60,7 @@ export interface IUploadTaskItem extends UploadTask {
 export type IUploadTaskQueueConfig = UploadTaskQueueConfig
 
 class UploadTaskQueueManager {
-  private static instance: UploadTaskQueueManager
+  private static instance?: UploadTaskQueueManager
 
   private taskQueue: IUploadTaskItem[] = []
   private config: IUploadTaskQueueConfig = {
@@ -116,10 +115,12 @@ class UploadTaskQueueManager {
     this.protectFinalizations()
   }
 
+  static restoreFromCheckpoint() {
+    return (UploadTaskQueueManager.instance ??= new UploadTaskQueueManager())
+  }
+
   static getInstance(): UploadTaskQueueManager {
-    if (!UploadTaskQueueManager.instance) {
-      UploadTaskQueueManager.instance = new UploadTaskQueueManager()
-    }
+    if (!UploadTaskQueueManager.instance) throw new Error('Upload queue has not been restored')
     return UploadTaskQueueManager.instance
   }
 

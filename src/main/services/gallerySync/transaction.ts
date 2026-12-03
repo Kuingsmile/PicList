@@ -16,6 +16,7 @@ import { DEFAULT_GALLERY_SNAPSHOT_LIMIT, MAX_GALLERY_SNAPSHOT_LIMIT } from '#/ty
 
 import { withGalleryLock } from './lock'
 import { applyMerge, canonical, digest, documentFrom, GallerySyncError, type MergeEntry, planMerge } from './model'
+import { canDeleteSnapshot, directorySize, readSnapshots, snapshotsToPrune } from './snapshots'
 import {
   claimPendingJournal,
   DATABASES,
@@ -31,7 +32,6 @@ import {
   saveJournal,
   snapshotDir,
   stageBundle,
-  stateDir,
 } from './storage'
 import { BUNDLE_NAME, type GalleryTransport, type RemoteFile } from './transport'
 
@@ -65,18 +65,6 @@ const SUMMARY_CACHE_LIMIT = 16
 
 const validSnapshotLimit = (limit: unknown): limit is number =>
   typeof limit === 'number' && Number.isSafeInteger(limit) && limit >= 1 && limit <= MAX_GALLERY_SNAPSHOT_LIMIT
-
-async function directorySize(directory: string): Promise<number> {
-  const entries = await fs.readdir(directory, { withFileTypes: true })
-  const sizes = await Promise.all(
-    entries.map(async entry => {
-      const file = path.join(directory, entry.name)
-      if (entry.isDirectory()) return directorySize(file)
-      return entry.isFile() ? (await fs.stat(file)).size : 0
-    }),
-  )
-  return sizes.reduce((sum, size) => sum + size, 0)
-}
 
 const equal = (left: Buffer | null, right: Buffer | null) =>
   left === null ? right === null : right !== null && left.equals(right)
@@ -363,35 +351,17 @@ export class GallerySyncTransaction {
     })
   }
 
-  private readSnapshots(): GallerySyncSnapshot[] {
-    const directory = path.join(stateDir(this.deps.root), 'snapshots')
-    if (!fs.existsSync(directory)) return []
-    return fs
-      .readdirSync(directory, { withFileTypes: true })
-      .flatMap(entry => {
-        if (!entry.isDirectory()) return []
-        try {
-          const id = entry.name
-          const { status, watermark } = readJournal(this.deps.root, id)
-          return [{ id, status, watermark }]
-        } catch {
-          return []
-        }
-      })
-      .sort((a, b) => b.watermark - a.watermark || b.id.localeCompare(a.id))
-  }
-
   private async pruneSnapshots(snapshots?: GallerySyncSnapshot[]): Promise<Set<string>> {
     const removed = new Set<string>()
     try {
       // If pending recovery cannot be read and validated, leave every snapshot intact.
       const protectedIds = this.protectedSnapshots()
-      const completed = (snapshots ?? this.readSnapshots()).filter(
-        snapshot =>
-          !protectedIds.has(snapshot.id) && (snapshot.status === 'committed' || snapshot.status === 'rolled-back'),
+      const candidates = snapshotsToPrune(
+        snapshots ?? readSnapshots(this.deps.root),
+        protectedIds,
+        this.retentionLimit(),
       )
-      // Unfinished transactions and the pending recovery snapshot are never retention candidates.
-      for (const { id } of completed.slice(this.retentionLimit())) {
+      for (const { id } of candidates) {
         try {
           await this.removeSnapshot(id)
           removed.add(id)
@@ -407,7 +377,7 @@ export class GallerySyncTransaction {
 
   listSnapshots(): Promise<GallerySyncSnapshot[]> {
     return withGalleryLock(async () => {
-      const snapshots = this.readSnapshots()
+      const snapshots = readSnapshots(this.deps.root)
       const removed = await this.pruneSnapshots(snapshots)
       return snapshots.filter(snapshot => !removed.has(snapshot.id))
     })
@@ -422,13 +392,10 @@ export class GallerySyncTransaction {
       // Unknown pending recovery protects all snapshots until its journal can be validated.
     }
     const snapshots = await Promise.all(
-      this.readSnapshots().map(async snapshot => ({
+      readSnapshots(this.deps.root).map(async snapshot => ({
         ...snapshot,
         sizeBytes: await directorySize(snapshotDir(this.deps.root, snapshot.id)).catch(() => 0),
-        deletable:
-          !!protectedIds &&
-          !protectedIds.has(snapshot.id) &&
-          (snapshot.status === 'committed' || snapshot.status === 'rolled-back'),
+        deletable: !!protectedIds && canDeleteSnapshot(snapshot, protectedIds),
       })),
     )
     return { retentionLimit: this.retentionLimit(), snapshots }
@@ -458,7 +425,7 @@ export class GallerySyncTransaction {
         throw new GallerySyncError('Snapshots are protected until pending gallery recovery can be verified.')
       }
       const journal = readJournal(this.deps.root, id)
-      if (protectedIds.has(id) || !['committed', 'rolled-back'].includes(journal.status))
+      if (!canDeleteSnapshot(journal, protectedIds))
         throw new GallerySyncError('This snapshot is required by an active sync or pending gallery recovery.')
       await this.removeSnapshot(id)
       return this.snapshotSettings()

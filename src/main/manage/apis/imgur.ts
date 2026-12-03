@@ -4,6 +4,8 @@ import FormData from 'form-data'
 import fs from 'fs-extra'
 import got from 'got'
 
+import type { ListedBucket, ListingData } from '#/listing'
+import type { DownloadFile, UploadFile } from '#/types/transferTasks'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
@@ -15,10 +17,18 @@ import {
   isUploadResponseObject,
   isUploadResponseString,
 } from '~/manage/utils/common'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
-import { MIB, scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { MIB, scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
+
+interface ImageEntry {
+  link: string
+  name: string
+  datetime: number
+  size: number
+  deletehash: string
+}
 
 class ImgurApi {
   userName: string
@@ -43,7 +53,7 @@ class ImgurApi {
     this.agents.https?.destroy()
   }
 
-  formatFile(item: any) {
+  formatFile(item: ImageEntry) {
     const fileName = path.basename(item.link)
     const isImg = isImage(fileName)
     return {
@@ -53,7 +63,7 @@ class ImgurApi {
       fileName: `${item.name}${path.extname(item.link)}`,
       formatedTime: new Date(item.datetime * 1000).toLocaleString(),
       fileSize: item.size,
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImg,
@@ -65,10 +75,10 @@ class ImgurApi {
   /**
    * get repo list
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<ListedBucket[]> {
     let initPage = 0
     let res
-    const result = [] as any[]
+    const result: { title: string; id: string; datetime: number }[] = []
     do {
       res = (await got(
         `${this.baseUrl}/account/${this.userName}/albums/${initPage}`,
@@ -80,12 +90,12 @@ class ImgurApi {
       result.push(...res.body.data)
       initPage++
     } while (res.body.data.length > 0)
-    const finalResult = result.map((item: any) => ({
+    const finalResult: ListedBucket[] = result.map(item => ({
       ...item,
       Name: item.title,
       Location: item.id,
       CreationDate: item.datetime,
-    })) as any[]
+    }))
     finalResult.push({
       Name: '全部',
       Location: 'unclassified',
@@ -94,13 +104,13 @@ class ImgurApi {
     return finalResult
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const {
       bucketConfig: { Location: albumHash },
     } = configMap
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -112,7 +122,7 @@ class ImgurApi {
         }),
       )) as any
       if (res.statusCode === 200 && res.body.success) {
-        res.body.data.images.forEach((item: any) => {
+        res.body.data.images.forEach((item: ImageEntry) => {
           result.fullList.push(this.formatFile(item))
         })
       } else {
@@ -131,7 +141,7 @@ class ImgurApi {
           }),
         )) as any
         if (res.statusCode === 200 && res.body.success) {
-          res.body.data.forEach((item: any) => {
+          res.body.data.forEach((item: ImageEntry) => {
             result.fullList.push(this.formatFile(item))
           })
           await listing.publish(result)
@@ -164,7 +174,7 @@ class ImgurApi {
    * 上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch<UploadFile & { region: string }>): Promise<boolean> {
     const instance = UpDownTaskQueue.getInstance()
     return scheduleUploadBatch(
       configMap,
@@ -211,7 +221,7 @@ class ImgurApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch<DownloadFile & { githubUrl: string }>): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, item => ({ url: item.githubUrl, agent: this.agents }))
   }
 }

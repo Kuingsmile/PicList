@@ -10,9 +10,6 @@ import { closeServer, listenOnce } from '~/utils/serverLifecycle'
 
 import { createFileHandler } from './serveFiles'
 
-export const imgFilePath = path.join(picgo.baseDir, 'imgTemp')
-fs.ensureDirSync(imgFilePath)
-
 const serverPort = 36699
 
 let server: http.Server | undefined
@@ -22,6 +19,8 @@ export function startFileServer() {
   operation = operation.then(async () => {
     if (server?.listening) return
     try {
+      const imgFilePath = path.join(picgo.baseDir, 'imgTemp')
+      await fs.ensureDir(imgFilePath)
       server = http.createServer(
         createFileHandler(await realpath(imgFilePath), { host: '127.0.0.1', port: serverPort }),
       )

@@ -6,14 +6,14 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
 import type { FileEntry } from 'ssh2'
 
-import { LISTING_PAGE_ITEMS } from '#/listing'
+import { LISTING_PAGE_ITEMS, type ListingData } from '#/listing'
 import { audioExt, videoExt } from '#/mediaExtensions'
 import { singleByteRange } from '~/fileServer/streamFile'
 import type { ListingContext } from '~/manage/listingRequest'
 import { encodeObjectPath, formatError, getFileMimeType } from '~/manage/utils/common'
-import { scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleDownloadBatch } from '~/manage/utils/downloadBatch'
 import ManageLogger from '~/manage/utils/logger'
-import { scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isEditDirectory } from '~/utils/editExistingFile'
 import { isImage } from '~/utils/filesystem'
 import SSHClient from '~/utils/sshClient'
@@ -127,7 +127,7 @@ class SftpApi {
       fileSize: item.size,
       Key: key,
       formatedTime: new Date(item.mtime).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(item.filename),
@@ -203,7 +203,12 @@ class SftpApi {
   }
 
   /** Use protocol attributes only; skip links/special files and fail on permission or metadata errors. */
-  private async *walkDirectory(prefix: string, listing: ListingContext, client: SSHClient, recursive: boolean) {
+  private async *walkDirectory(
+    prefix: string,
+    listing: Pick<ListingContext<'files'>, 'signal' | 'wait'>,
+    client: SSHClient,
+    recursive: boolean,
+  ) {
     const directories = [path.posix.normalize(prefix).replace(/\/+$/, '') || '/']
     let isRoot = true
     while (directories.length) {
@@ -237,12 +242,12 @@ class SftpApi {
     }
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const { prefix, customUrl, baseDir, webPath } = configMap
     const urlPrefix = customUrl || `sftp://${this.host}:${this.port}`
     const isWebPath = !!(customUrl || webPath)
-    const result = {
-      fullList: [] as ReturnType<SftpApi['formatFile']>[],
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -292,12 +297,12 @@ class SftpApi {
     }
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { prefix, customUrl, baseDir, webPath } = configMap
     const urlPrefix = customUrl || `sftp://${this.host}:${this.port}`
     const isWebPath = !!(customUrl || webPath)
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -369,7 +374,7 @@ class SftpApi {
     return result
   }
 
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       { provider: 'sftp', account: [this.host, this.port, this.username] },
@@ -460,7 +465,7 @@ class SftpApi {
     })
   }
 
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleDownloadBatch(configMap, this.logger, ({ key }, { createWriteStream, signal }) =>
       this.withClient(
         async ssh => ssh.getFileToStream(await ssh.scopedPath(this.baseDir, key), createWriteStream),

@@ -288,7 +288,7 @@ const visibleTasks = computed(() =>
 )
 
 function taskReason(item: IUploadTask) {
-  const reason = item.response?.reason
+  const reason = item.response && 'reason' in item.response && item.response.reason
   return reason ? t(`pages.manage.bucket.uploadFailure.${reason}`) : undefined
 }
 

@@ -7,26 +7,26 @@ import path from 'node:path'
 import type { Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 
+import type { TransferOutcome, UploadFile } from '#/types/transferTasks'
+
 import UpDownTaskQueue from '../datastore/upDownTaskQueue'
 import {
   transferAccountId,
   type TransferContext,
   TransferError,
   type TransferLimits,
-  type TransferOutcome,
   type TransferResources,
   transferScheduler,
 } from '../transferScheduler'
 
 export const MIB = 1024 * 1024
 const hash = (values: unknown[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex')
-const activeUploads = new Map<string, Promise<TransferOutcome>>()
+const activeUploads = new Map<string, Promise<TransferOutcome<'upload'>>>()
 
-interface UploadFile extends IStringKeyMap {
-  filePath: string
-  fileName: string
-  fileSize: number
-  key: string
+export interface UploadBatch<F extends UploadFile = UploadFile> {
+  fileArray: F[]
+  accountId?: string
+  signal?: AbortSignal
 }
 
 interface UploadBatchOptions {
@@ -67,18 +67,18 @@ export function uploadResources(
   return { slots: 1, memoryBytes: Math.ceil(options.memory?.(file) ?? MIB) }
 }
 
-export async function scheduleUploadBatch(
-  config: IStringKeyMap,
+export async function scheduleUploadBatch<F extends UploadFile>(
+  config: UploadBatch<F>,
   options: UploadBatchOptions,
-  upload: (file: UploadFile, context: UploadContext) => Promise<void>,
+  upload: (file: F, context: UploadContext) => Promise<void>,
 ): Promise<boolean> {
   const store = UpDownTaskQueue.getInstance()
   const accountId = transferAccountId(options.provider, config.accountId ?? options.account)
-  const promises: Promise<TransferOutcome>[] = []
-  const queued = new Map<string, { id: string; file: UploadFile }>()
+  const promises: Promise<TransferOutcome<'upload'>>[] = []
+  const queued = new Map<string, { id: string; file: F }>()
   const tasks: IUploadTask[] = []
-  for (const input of config.fileArray as UploadFile[]) {
-    const file: UploadFile = { ...input, key: options.normalizeKey ? input.key.replace(/^\/+/, '') : input.key }
+  for (const input of config.fileArray) {
+    const file = { ...input, key: options.normalizeKey ? input.key.replace(/^\/+/, '') : input.key }
     const identity = `${accountId}:${hash([options.account, file.bucketName, file.region, file.githubBranch, file.key, path.resolve(file.filePath)])}`
     const existing = activeUploads.get(identity)
     if (existing) {

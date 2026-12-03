@@ -5,6 +5,7 @@ import bus from '@core/bus'
 import picgo from '@core/picgo'
 import logger from '@core/picgo/logger'
 import { flushLocalLogs } from '@core/utils/localLogger'
+import uploader from 'apis/app/uploader'
 import windowManager from 'apis/app/window/windowManager'
 import { app, globalShortcut, screen } from 'electron'
 import fs from 'fs-extra'
@@ -21,7 +22,7 @@ import { destroyManageClients } from '~/manage'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import { transferScheduler } from '~/manage/transferScheduler'
 import { clearTempFolder } from '~/manage/utils/common'
-import server from '~/server/index'
+import { stopUploadServer } from '~/server'
 import clipboardWatcher from '~/services/clipboardWatcher'
 import { cleanupGallery } from '~/services/gallerySync/cleanup'
 import UploadTaskQueueManager from '~/services/uploads/uploadTaskQueue'
@@ -36,7 +37,6 @@ import { pruneGallerySyncSnapshots } from '~/utils/syncSettings'
 
 const isDevelopment = process.env.NODE_ENV !== 'production'
 const SHUTDOWN_GRACE_PERIOD_MS = 5000
-process.noDeprecation = true
 
 const waitForShutdown = async (operation: Promise<unknown>) => {
   let timer: NodeJS.Timeout | undefined
@@ -90,7 +90,8 @@ class LifeCycle {
   #launchPromise?: Promise<void>
   #preparation?: Promise<void>
   #quitting = false
-  #queuesReady = false
+  #managementQueue?: UpDownTaskQueue
+  #uploadQueue?: UploadTaskQueueManager
 
   async #prepare() {
     // These operations are independent; cleanup must finish before uploads can start.
@@ -108,18 +109,19 @@ class LifeCycle {
     ])
     if (this.#quitting) return
 
-    UpDownTaskQueue.getInstance()
+    this.#managementQueue = UpDownTaskQueue.restoreFromCheckpoint()
     // Register journal references before any uploader can prune finalization history.
-    UploadTaskQueueManager.getInstance()
+    this.#uploadQueue = UploadTaskQueueManager.restoreFromCheckpoint()
     await pruneGallerySyncSnapshots().catch(() => logger.error('Gallery snapshot cleanup failed'))
+    if (this.#quitting) return
     try {
       const removed = pruneImageProcessingProfiles()
       if (removed) logger.info(`Removed ${removed} orphaned image processing profiles`)
     } catch {
       logger.error('Image processing profile cleanup failed')
     }
-    this.#queuesReady = true
     initI18n()
+    uploader.registerHooks()
     rpcServer.start()
     busEventList.listen()
   }
@@ -159,22 +161,22 @@ class LifeCycle {
       ['clipboard watcher', () => clipboardWatcher.stop()],
       ['global shortcuts', () => globalShortcut.unregisterAll()],
       ['RPC server', () => rpcServer.stop()],
-      ['upload server', () => waitForShutdown(server.shutdown())],
+      ['upload server', () => waitForShutdown(stopUploadServer())],
       ['file server', () => waitForShutdown(stopFileServer())],
       ['local file server', () => waitForShutdown(stopLocalFileServer())],
       [
         'management checkpoints',
         async () => {
-          if (!this.#queuesReady) return destroyManageClients()
+          if (!this.#managementQueue) return destroyManageClients()
           try {
             await waitForShutdown(transferScheduler.shutdown())
           } finally {
             // Uncooperative providers may exceed the grace period; still checkpoint interrupted work.
-            await Promise.all([destroyManageClients(), UpDownTaskQueue.getInstance().flush()])
+            await Promise.all([destroyManageClients(), this.#managementQueue.flush()])
           }
         },
       ],
-      ['upload checkpoints', () => this.#queuesReady && UploadTaskQueueManager.getInstance().shutdown()],
+      ['upload checkpoints', () => this.#uploadQueue?.shutdown()],
       ['software-close scripts', () => waitForShutdown(runScriptInStage('onSoftwareClose', picgo, {}))],
     ] as const
     // Wrap each call so a synchronous failure cannot skip the remaining cleanup.
@@ -223,6 +225,7 @@ class LifeCycle {
   }
 
   async #launch() {
+    process.noDeprecation = true
     setupAutoUpdater()
     this.#onRunning()
     this.#onQuit()

@@ -6,6 +6,8 @@ import axios from 'axios'
 import * as fastxml from 'fast-xml-parser'
 
 import type { DeleteResult } from '#/deletion'
+import type { ListedBucket, ListingData } from '#/listing'
+import type { DownloadFile, UploadFile } from '#/types/transferTasks'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { getFileMimeType, getPublicObjectUrl, hmacSha1Base64 } from '~/manage/utils/common'
@@ -17,9 +19,9 @@ import {
   keyedDeleteResult,
   nextDeleteMarker,
 } from '~/manage/utils/deleteObjects'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { MIB, onUploadAbort, scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { MIB, onUploadAbort, scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
 
 // 坑爹阿里云 返回数据类型标注和实际各种不一致
@@ -47,7 +49,7 @@ class AliyunApi {
     this.logger = logger
   }
 
-  formatFolder(item: string, slicedPrefix: string, urlPrefix: string): any {
+  formatFolder(item: string, slicedPrefix: string, urlPrefix: string) {
     return {
       key: item,
       url: getPublicObjectUrl(urlPrefix, item),
@@ -62,7 +64,7 @@ class AliyunApi {
     }
   }
 
-  formatFile(item: OSS.ObjectMeta, slicedPrefix: string, urlPrefix: string): any {
+  formatFile(item: OSS.ObjectMeta, slicedPrefix: string, urlPrefix: string) {
     const fileName = item.name.replace(slicedPrefix, '')
     return {
       ...item,
@@ -70,7 +72,7 @@ class AliyunApi {
       fileName,
       fileSize: item.size,
       formatedTime: new Date(item.lastModified).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(fileName),
@@ -134,7 +136,7 @@ class AliyunApi {
   /**
    * 获取存储桶列表
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<ListedBucket[]> {
     const getBuckets = async (marker?: string) => {
       const res = (await this.ctx.listBuckets({
         marker,
@@ -152,7 +154,7 @@ class AliyunApi {
         nextMarker: res.nextMarker,
       }
     }
-    const result: IStringKeyMap[] = []
+    const result: ListedBucket[] = []
     let NextMarker: string | undefined
     let isTruncated: boolean
     do {
@@ -233,7 +235,7 @@ class AliyunApi {
     return res?.res?.status === 200
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -243,8 +245,8 @@ class AliyunApi {
     const urlPrefix = configMap.customUrl || `https://${bucket}.${region}.aliyuncs.com`
     let marker: string | undefined
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -282,7 +284,7 @@ class AliyunApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -292,8 +294,8 @@ class AliyunApi {
     const urlPrefix = configMap.customUrl || `https://${bucket}.${region}.aliyuncs.com`
     let marker: string | undefined
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -350,7 +352,7 @@ class AliyunApi {
    *  customUrl: string
    * }
    */
-  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<ListingData<'files'>> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -507,7 +509,7 @@ class AliyunApi {
    * 上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch<UploadFile & { region: string }>): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       {
@@ -550,7 +552,7 @@ class AliyunApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch<DownloadFile & { region: string }>): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, ({ bucketName, region, key }) => ({
       url: this.getNewCtx(region, bucketName).signatureUrl(key, { expires: 48 * 3600 }),
     }))

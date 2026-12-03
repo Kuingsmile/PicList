@@ -8,11 +8,11 @@ export const handleProcessError = (error: unknown) => {
   getLogger(appGUILogPath(), 'PicList')('error', error)
 }
 
-process.on('uncaughtException', handleProcessError)
-process.on('unhandledRejection', handleProcessError)
-
 // A closed parent pipe must not repeatedly crash logging to stdout or stderr.
-function bootstrapEPIPESuppression() {
+export function installProcessErrorHandlers() {
+  process.on('uncaughtException', handleProcessError)
+  process.on('unhandledRejection', handleProcessError)
+
   let suppressing = false
   function logEPIPEErrorOnce() {
     if (suppressing) {
@@ -26,8 +26,6 @@ function bootstrapEPIPESuppression() {
   suppressEPIPE(process.stdout, logEPIPEErrorOnce)
   suppressEPIPE(process.stderr, logEPIPEErrorOnce)
 }
-
-bootstrapEPIPESuppression()
 
 function suppressEPIPE(stream: NodeJS.WriteStream, callback: () => void) {
   stream.on('error', (error: NodeJS.ErrnoException) => {

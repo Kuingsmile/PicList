@@ -1,7 +1,7 @@
 import path from 'node:path'
 
-import { DB_PATH, GalleryDB } from '@core/datastore'
-import { appConfigPath } from '@core/datastore/dirs'
+import { GalleryDB } from '@core/datastore'
+import { appConfigPath, galleryDBPath } from '@core/datastore/dirs'
 import type { IpcMainEvent } from 'electron'
 import fs from 'fs-extra'
 
@@ -41,19 +41,20 @@ export const checkFileMap: IToolboxCheckerMap<string> = {
       status: IToolboxItemCheckStatus.LOADING,
     })
     const galleryDB = GalleryDB.getInstance()
+    const filePath = galleryDBPath()
     if (galleryDB.errorList.length === 0) {
       sendToolboxRes(event, {
         status: IToolboxItemCheckStatus.SUCCESS,
         msg: t('main.toolbox.checkGalleryFilePathTips', {
-          path: DB_PATH,
+          path: filePath,
         }),
-        value: path.dirname(DB_PATH),
+        value: path.dirname(filePath),
       })
     } else {
       sendToolboxRes(event, {
         status: IToolboxItemCheckStatus.ERROR,
         msg: t('main.toolbox.galleryFileBrokenTips'),
-        value: path.dirname(DB_PATH),
+        value: path.dirname(filePath),
       })
     }
   },
@@ -84,5 +85,5 @@ export const fixFileMap: IToolboxFixMap<string> = {
   [IToolboxItemType.IS_CONFIG_FILE_BROKEN]: async () =>
     backupBrokenFile(IToolboxItemType.IS_CONFIG_FILE_BROKEN, appConfigPath()),
   [IToolboxItemType.IS_GALLERY_FILE_BROKEN]: async () =>
-    backupBrokenFile(IToolboxItemType.IS_GALLERY_FILE_BROKEN, DB_PATH),
+    backupBrokenFile(IToolboxItemType.IS_GALLERY_FILE_BROKEN, galleryDBPath()),
 }

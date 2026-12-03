@@ -12,8 +12,8 @@ import writeFile from 'write-file-atomic'
 
 import { ICOREBuildInEvent } from '~/constants'
 import { t } from '~/i18n'
-import { assertFinalizationStorageAvailable } from '~/services/uploads/uploadFinalizer'
 import { currentUploadJob, UploadJob, UploadJobError, withUploadJob } from '~/services/uploads/uploadJob'
+import { assertFinalizationStorageAvailable } from '~/services/uploads/uploadReceiptStore'
 import { isUploadUrl } from '~/services/uploads/uploadResult'
 import { readUploadClipboard } from '~/utils/clipboard'
 import { configPaths } from '~/utils/configPaths'
@@ -24,11 +24,7 @@ import { CLIPBOARD_IMAGE_FOLDER } from '~/utils/static'
 import { waitForRename } from './rename'
 
 class Uploader {
-  constructor() {
-    this.init()
-  }
-
-  init() {
+  registerHooks() {
     picgo.on(ICOREBuildInEvent.NOTIFICATION, (message: any) => {
       new Notification(message).show()
     })

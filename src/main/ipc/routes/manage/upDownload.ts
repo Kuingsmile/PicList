@@ -37,15 +37,16 @@ export default [
     handler: async (_: IIPCEvent, [id]: [string]) => {
       const queue = UpDownTaskQueue.getInstance()
       const task = queue.getDownloadTask(id)
-      if (!task || !['failed', 'canceled'].includes(task.status)) return false
+      if (!task?.accountId || !['failed', 'canceled'].includes(task.status)) return false
       const params = downloadRetryParams(task)
       if (!params) return false
-      const api = await getManageApi(task.accountId)
-      if (api.currentPicBedConfig.picBedName !== task.provider || queue.getDownloadTask(id) !== task) return false
+      const config = await getManageApi()
+      const api = config.forAccount(task.accountId)
+      if (api.picBedName !== task.provider || queue.getDownloadTask(id) !== task) return false
       return api.downloadBucketFile({
         ...params,
         [retryDownloadId]: id,
-        maxDownloadFileCount: api.getConfig('settings.maxDownloadFileCount') || 5,
+        maxDownloadFileCount: config.getConfig<number>('settings.maxDownloadFileCount') || 5,
       })
     },
   },

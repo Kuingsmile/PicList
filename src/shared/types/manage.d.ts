@@ -27,57 +27,17 @@ type ICreateBucketResult = boolean | ICreateBucketError
 
 interface IManageApiType {
   /**
-   * logger
+   * get bucket list
    */
-  logger: ILogger
-  /**
-   * congif path
-   */
-  configPath: string
-  /**
-   * basedir
-   */
-  baseDir: string
-  /**
-   * current picBed name
-   */
-  currentPicBed: string
-  /**
-   * current picBed config
-   */
-  currentPicBedConfig: IPicBedMangeConfig
-  /**
-   * get manage config
-   */
-  getConfig: <T>(name?: string) => T
-  /**
-   * save manage config to configPath
-   */
-  saveConfig: (config: IStringKeyMap) => void
-  /**
-   * remove some [propName] in config[key] && save config to configPath
-   */
-  removeConfig: (key: string, propName: string) => void
-  /**
-   * set manage config to ctx && will not save to configPath
-   */
-  setConfig: (config: IStringKeyMap) => void
-  /**
-   * unset manage config to ctx && will not save to configPath
-   */
-  unsetConfig: (key: string, propName: string) => void
+  getBucketListRecursively: (param?: IStringKeyMap) => Promise<import('../listing').ListingResult<'download'>>
   /**
    * get bucket list
    */
-  getBucketListRecursively: (param?: IStringKeyMap) => Promise<any | IManageError>
+  getBucketListBackstage: (param?: IStringKeyMap) => Promise<import('../listing').ListingResult<'files'>>
   /**
    * get bucket list
    */
-  getBucketListBackstage: (param?: IStringKeyMap) => Promise<any | IManageError>
-  /**
-   * get bucket list
-   */
-  getBucketList: (param?: IStringKeyMap) => Promise<any | IManageError>
+  getBucketList: (param?: IStringKeyMap) => Promise<import('../listing').ListingResult<'buckets'>>
   getBucketDomain: (param: IStringKeyMap) => Promise<any>
   /**
    * get bucket info
@@ -117,7 +77,7 @@ interface IManageApiType {
   /**
    * get bucket file list
    */
-  getBucketFileList: (param?: IStringKeyMap) => Promise<IStringKeyMap | IManageError>
+  getBucketFileList: (param?: IStringKeyMap) => Promise<import('../listing').ListingResult<'files'>>
   /**
    * delete bucket file
    */
@@ -134,7 +94,7 @@ interface IManageApiType {
   /**
    * download bucket file
    */
-  downloadBucketFile: (param?: IStringKeyMap) => Promise<boolean>
+  downloadBucketFile: (param: import('./transferTasks').DownloadBatch) => Promise<boolean>
   /**
    * copy or move between buckets
    */
@@ -146,7 +106,7 @@ interface IManageApiType {
   /**
    * upload file
    */
-  uploadBucketFile: (param?: IStringKeyMap) => Promise<boolean>
+  uploadBucketFile: (param: { fileArray: import('./transferTasks').UploadFile[] }) => Promise<boolean>
   /**
    * get presigned url
    */
@@ -176,39 +136,5 @@ interface IUrlImportResult {
   failures: IUrlImportFailure[]
 }
 
-interface IUploadTask {
-  id: string
-  progress: number
-  status: any
-  sourceFilePath: string
-  sourceFileName: string
-  targetFilePath: string
-  targetFileBucket?: string
-  response?: any
-  cancelToken?: string
-  timeConsuming?: number
-  alias?: string
-  [other: string]: any
-}
-
-interface IDownloadTask {
-  id: string
-  downloadRoot?: string
-  downloadConflictPolicy?: 'overwrite' | 'rename' | 'skip'
-  retryCustomUrl?: string
-  retrySourceUrl?: string
-  retryable?: boolean
-  sourceId?: string
-  progress: number
-  status: any
-  sourceFileUrl?: string
-  sourceFileName?: string
-  sourceConfig?: IStringKeyMap
-  targetFilePath?: string
-  response?: any
-  cancelToken?: string
-  timeConsuming?: number
-  reseumConfig?: IStringKeyMap
-  alias?: string
-  [other: string]: any
-}
+type IUploadTask = import('./transferTasks').ManagementUploadTask
+type IDownloadTask = import('./transferTasks').ManagementDownloadTask

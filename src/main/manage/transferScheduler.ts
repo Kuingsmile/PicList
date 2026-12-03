@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
 
+import type { TransferFailure, TransferListKind, TransferOutcome } from '#/types/transferTasks'
+
+export type { TransferFailure, TransferOutcome } from '#/types/transferTasks'
+
 export const transferAccountId = (provider: string, account: unknown) =>
   `${provider}:${createHash('sha256')
     .update(JSON.stringify([account]))
@@ -19,11 +23,6 @@ export const DEFAULT_TRANSFER_LIMITS: TransferLimits = {
   multipartConcurrency: 2,
 }
 
-export type TransferFailure = 'file' | 'unsupported' | 'size' | 'memory' | 'provider' | 'aborted'
-export type TransferOutcome =
-  | { success: true; status: 'uploaded' | 'downloaded' }
-  | { success: false; status: 'failed' | 'canceled'; reason: TransferFailure }
-
 // Only these known reasons may be exposed in the task list. SDK errors often contain secrets.
 export class TransferError extends Error {
   constructor(readonly reason: TransferFailure) {
@@ -42,8 +41,8 @@ export interface TransferContext extends TransferResources {
   beginCommit: () => void
 }
 
-interface TransferJob {
-  kind: 'upload' | 'download'
+interface TransferJob<K extends TransferListKind = TransferListKind> {
+  kind: K
   id: string
   accountId: string
   accountConcurrency?: number
@@ -53,7 +52,7 @@ interface TransferJob {
   signal?: AbortSignal
   onStart?: () => void
   onCancel?: () => void
-  onFinish?: (outcome: TransferOutcome) => void
+  onFinish?(outcome: TransferOutcome<K>): void
 }
 
 interface PendingTransfer {
@@ -120,6 +119,7 @@ export class TransferScheduler {
     this.requestDrain()
   }
 
+  schedule<K extends TransferListKind>(job: TransferJob<K>): Promise<TransferOutcome<K>>
   schedule(job: TransferJob): Promise<TransferOutcome> {
     if (this.jobs.has(job.id)) throw new Error('Transfer ID is already active')
     return new Promise(resolve => {

@@ -9,15 +9,12 @@ import multer from 'multer'
 import { dataDir } from '~/apis/core/datastore/dirs'
 import { handleResponse } from '~/server/utils'
 
-const serverTempDir = path.join(dataDir(), 'serverTemp')
 const uploadDirectory = Symbol('uploadDirectory')
 
 type MultipartRequest = http.IncomingMessage & {
   [uploadDirectory]?: string
   files?: { path: string }[]
 }
-
-fs.ensureDirSync(serverTempDir)
 
 const multerStorage = multer.diskStorage({
   destination(req, _file, cb) {
@@ -51,6 +48,8 @@ export async function handleMultipartUpload(
 ): Promise<void> {
   let requestTempDir: string | undefined
   try {
+    const serverTempDir = path.join(dataDir(), 'serverTemp')
+    await fs.ensureDir(serverTempDir)
     requestTempDir = await fs.mkdtemp(path.join(serverTempDir, 'request-'))
     request[uploadDirectory] = requestTempDir
     if (request.destroyed || response.destroyed) return

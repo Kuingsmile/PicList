@@ -8,6 +8,7 @@ import got, { OptionsOfTextResponseBody, RequestError } from 'got'
 import { HttpProxyAgent, HttpsProxyAgent } from 'hpagent'
 import mime from 'mime'
 
+import type { UploadFailureReason, UploadResult } from '#/types/transferTasks'
 import { uploadTaskSpecialStatus } from '~/constants'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import { ManageLogger } from '~/manage/utils/logger'
@@ -36,11 +37,7 @@ export const md5 = (str: string, code: 'hex' | 'base64'): string => crypto.creat
 export const hmacSha1Base64 = (secretKey: string, stringToSign: string): string =>
   crypto.createHmac('sha1', secretKey).update(Buffer.from(stringToSign, 'utf8')).digest('base64')
 
-type UploadFailureReason = 'request' | 'timeout' | 'http' | 'response' | 'provider' | 'aborted'
-
-export type UploadResult =
-  | { success: true; status: 'uploaded'; statusCode: number }
-  | { success: false; status: 'failed' | 'canceled'; reason: UploadFailureReason; statusCode?: number }
+export type { UploadResult } from '#/types/transferTasks'
 
 interface UploadRequest extends Pick<OptionsOfTextResponseBody, 'body' | 'headers' | 'agent'> {
   url: string

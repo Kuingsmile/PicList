@@ -54,7 +54,7 @@ export const commonTaskStatus = {
 export const uploadTaskSpecialStatus = {
   uploading: 'uploading',
   uploaded: 'uploaded',
-}
+} as const
 
 export const downloadTaskSpecialStatus = {
   downloading: 'downloading',

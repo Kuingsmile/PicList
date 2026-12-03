@@ -10,6 +10,7 @@ import type { BucketLocation, BucketViewLifecycle } from '@/manage/types/bucket'
 import { renameFile } from '@/manage/utils/fileName'
 import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
+import type { UploadFile } from '#/types/transferTasks'
 import { isUrl as isValidUrl } from '#/utils/url'
 import { enforceBoolean } from '#/utils/values'
 interface BucketUploadOptions
@@ -68,7 +69,7 @@ export function useBucketUploads({
   }
 
   async function enqueueUploadFiles(files: SelectedFile[], destination: ReturnType<typeof captureUploadDestination>) {
-    const fileArray = []
+    const fileArray: UploadFile[] = []
     for (const item of files) {
       const renamed = await renameFile(destination.rename, window.node.path.basename(item.name), item.path)
       const relative = destination.keepDirStructure ? (item.relativePath ?? '') : ''

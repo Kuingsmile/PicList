@@ -5,6 +5,8 @@ import FormData from 'form-data'
 import fs from 'fs-extra'
 import Upyun from 'upyun'
 
+import type { ListingData } from '#/listing'
+import type { DownloadFile } from '#/types/transferTasks'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
@@ -17,10 +19,12 @@ import {
   isUploadResponseString,
   md5,
 } from '~/manage/utils/common'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
+
+type DirectoryEntry = import('upyun').listDirResponse['files'][number]
 
 class UpyunApi {
   ser: Upyun.Service
@@ -65,7 +69,7 @@ class UpyunApi {
     return this.antiLeechToken ? `${url}?${this.getAntiLeechParam(key)}` : url
   }
 
-  formatFolder(item: any, slicedPrefix: string, urlPrefix: string) {
+  formatFolder(item: DirectoryEntry, slicedPrefix: string, urlPrefix: string) {
     const key = `${slicedPrefix}${item.name}/`
     const url = this.getObjectUrl(key, urlPrefix)
     return {
@@ -83,15 +87,15 @@ class UpyunApi {
     }
   }
 
-  formatFile(item: any, slicedPrefix: string, urlPrefix: string) {
+  formatFile(item: DirectoryEntry, slicedPrefix: string, urlPrefix: string) {
     const key = `${slicedPrefix}${item.name}`
     const url = this.getObjectUrl(key, urlPrefix)
     return {
       ...item,
       fileName: item.name,
       fileSize: item.size,
-      formatedTime: new Date(parseInt(item.time) * 1000).toLocaleString(),
-      isDir: false,
+      formatedTime: new Date(parseInt(String(item.time)) * 1000).toLocaleString(),
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(item.name),
@@ -124,7 +128,7 @@ class UpyunApi {
   /**
    * 获取空间列表
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<string> {
     return this.bucket
   }
 
@@ -134,11 +138,11 @@ class UpyunApi {
     return next
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const { bucketName: bucket, prefix } = configMap
     const urlPrefix = configMap.customUrl || `http://${bucket}.test.upcdn.net`
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -155,7 +159,7 @@ class UpyunApi {
           }),
         )
         if (res) {
-          res.files?.forEach((item: any) => {
+          res.files?.forEach(item => {
             item.type === 'F' && folderQueue.push(path.posix.join(folder, item.name, '/'))
             item.type === 'N' && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
           })
@@ -181,14 +185,14 @@ class UpyunApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { bucketName: bucket, prefix } = configMap
     const slicedPrefix = prefix.slice(1)
     const urlPrefix = configMap.customUrl || `http://${bucket}.test.upcdn.net`
     const seenMarkers = new Set<string>()
     let marker = ''
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -200,7 +204,7 @@ class UpyunApi {
         }),
       )
       if (res) {
-        res.files?.forEach((item: any) => {
+        res.files?.forEach(item => {
           item.type === 'N' && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
           item.type === 'F' && result.fullList.push(this.formatFolder(item, slicedPrefix, urlPrefix))
         })
@@ -235,12 +239,12 @@ class UpyunApi {
    *  customUrl: string
    * }
    */
-  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<ListingData<'files'>> {
     const { bucketName: bucket, prefix, marker, itemsPerPage } = configMap
     const slicedPrefix = prefix.slice(1)
     const urlPrefix = configMap.customUrl || `http://${bucket}.test.upcdn.net`
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       isTruncated: false,
       nextMarker: '',
       success: false,
@@ -252,7 +256,7 @@ class UpyunApi {
       }),
     )
     if (res) {
-      res.files?.forEach((item: any) => {
+      res.files?.forEach(item => {
         item.type === 'N' && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
         item.type === 'F' && result.fullList.push(this.formatFolder(item, slicedPrefix, urlPrefix))
       })
@@ -362,7 +366,7 @@ class UpyunApi {
    * axiso:onUploadProgress not work in nodejs , use got instead
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     const instance = UpDownTaskQueue.getInstance()
     return scheduleUploadBatch(
       configMap,
@@ -426,7 +430,7 @@ class UpyunApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch<DownloadFile & { customUrl: string }>): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, item => ({ url: this.getObjectUrl(item.key, item.customUrl) }))
   }
 }

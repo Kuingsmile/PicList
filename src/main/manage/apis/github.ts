@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import got from 'got'
 
 import type { BucketTextWrite } from '#/bucketText'
+import type { ListingData, RepositoryBucket } from '#/listing'
 import { ResourceCache } from '#/utils/resourceCache'
 import { trimPath } from '#/utils/url'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
@@ -20,10 +21,19 @@ import {
   isUploadResponseObject,
   isUploadResponseString,
 } from '~/manage/utils/common'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { MIB, scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { MIB, scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
+
+interface TreeEntry {
+  path: string
+  type: string
+  size?: number
+  url: string
+  mode: string
+  sha: string
+}
 
 class GithubApi {
   token: string
@@ -76,7 +86,7 @@ class GithubApi {
     return getPublicObjectUrl(cdnUrl || `https://raw.githubusercontent.com/${fullName}/${encodedBranch}`, key)
   }
 
-  formatFolder(item: any, slicedPrefix: string, branch: string, repo: string, cdnUrl: string | undefined) {
+  formatFolder(item: TreeEntry, slicedPrefix: string, branch: string, repo: string, cdnUrl: string | undefined) {
     const key = `${slicedPrefix ? `${slicedPrefix}/` : ''}${item.path}/`
     return {
       ...item,
@@ -100,7 +110,7 @@ class GithubApi {
     this.agents.https?.destroy()
   }
 
-  formatFile(item: any, slicedPrefix: string, branch: string, repo: string, cdnUrl: string | undefined) {
+  formatFile(item: TreeEntry, slicedPrefix: string, branch: string, repo: string, cdnUrl: string | undefined) {
     const key = slicedPrefix === '' ? item.path : `${slicedPrefix}/${item.path}`
     return {
       ...item,
@@ -109,7 +119,7 @@ class GithubApi {
       fileSize: item.size,
       formatedTime: '',
       fileName: item.path,
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(item.path),
@@ -121,10 +131,10 @@ class GithubApi {
   /**
    * get repo list
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<RepositoryBucket[]> {
     let initPage = 1
     let res
-    const result = [] as any[]
+    const result: RepositoryBucket[] = []
     do {
       res = (await got(
         `${this.baseUrl}/user/repos`,
@@ -139,14 +149,16 @@ class GithubApi {
         ),
       )) as any
       if (res.statusCode === 200) {
-        res.body.forEach((item: any) => {
-          result.push({
-            ...item,
-            Name: item.full_name,
-            Location: item.id,
-            CreationDate: item.created_at,
-          })
-        })
+        res.body.forEach(
+          (item: { id: number; name: string; private: boolean; full_name: string; created_at: string }) => {
+            result.push({
+              ...item,
+              Name: item.full_name,
+              Location: item.id,
+              CreationDate: item.created_at,
+            })
+          },
+        )
       } else {
         return []
       }
@@ -186,12 +198,15 @@ class GithubApi {
     return result
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(
+    configMap: IStringKeyMap,
+    listing: ListingContext<'download'>,
+  ): Promise<ListingData<'download'> | void> {
     const { bucketName: repo, customUrl: branch, prefix, cdnUrl } = configMap
     const repoUrl = this.repositoryUrl(repo)
     const slicedPrefix = prefix.replace(/(^\/+|\/+$)/g, '')
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -210,7 +225,7 @@ class GithubApi {
       )) as any
       if (res && res.statusCode === 200) {
         const { tree } = res.body
-        tree.forEach((item: any) => {
+        tree.forEach((item: TreeEntry) => {
           if (item.type === 'tree') {
             treeQueue.push(currentPrefix ? `${currentPrefix}/${item.path}` : item.path)
           } else {
@@ -232,12 +247,12 @@ class GithubApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { bucketName: repo, customUrl: branch, prefix, cdnUrl } = configMap
     const repoUrl = this.repositoryUrl(repo)
     const slicedPrefix = prefix.replace(/(^\/+|\/+$)/g, '')
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -248,7 +263,7 @@ class GithubApi {
       }),
     )) as any
     if (res && res.statusCode === 200) {
-      res.body.tree.forEach((item: any) => {
+      res.body.tree.forEach((item: TreeEntry) => {
         if (item.type === 'tree') {
           result.fullList.push(this.formatFolder(item, slicedPrefix, branch, repo, cdnUrl))
         } else {
@@ -503,7 +518,7 @@ class GithubApi {
    * 上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     const instance = UpDownTaskQueue.getInstance()
     let shouldDelay = false
     return scheduleUploadBatch(
@@ -568,7 +583,7 @@ class GithubApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, async (item, signal) => ({
       url: await this.getPreSignedUrl({ ...item, rawUrl: item.githubUrl }, signal),
       agent: this.agents,

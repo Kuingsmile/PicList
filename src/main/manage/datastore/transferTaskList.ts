@@ -81,10 +81,10 @@ export class TransferTaskList<T extends IUploadTask | IDownloadTask> {
     if (tasks.length) this.scheduleCheckpoint()
   }
 
-  update(patch: Partial<T>) {
-    const task = patch.id && this.tasks.get(patch.id)
+  update(patch: Partial<T> & { id: string }) {
+    const task = this.tasks.get(patch.id)
     if (!task || isTerminalManagementTask(task.status)) return
-    const keys = Object.keys(patch).filter(key => key !== 'id' && patch[key] !== task[key])
+    const keys = (Object.keys(patch) as (keyof T & string)[]).filter(key => key !== 'id' && patch[key] !== task[key])
     if (!keys.length) return
     Object.assign(task, patch)
     if (isTerminalManagementTask(task.status)) task.completedAt = Date.now()

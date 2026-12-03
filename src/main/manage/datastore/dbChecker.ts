@@ -1,7 +1,6 @@
 import { checkConfigFile } from '@core/datastore/configFile'
-import { manageConfigPath } from '@core/datastore/dirs'
 
-export function manageDbChecker(): void {
+export function manageDbChecker(configFilePath: string): void {
   if (process.type === 'renderer') return
-  checkConfigFile(manageConfigPath())
+  checkConfigFile(configFilePath)
 }

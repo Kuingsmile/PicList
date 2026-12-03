@@ -4,6 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 import got, { type OptionsOfTextResponseBody } from 'got'
 
+import type { DownloadBatch, DownloadErrorResponse, DownloadFile } from '#/types/transferTasks'
+
 import UpDownTaskQueue from '../datastore/upDownTaskQueue'
 import { transferAccountId, transferScheduler } from '../transferScheduler'
 import {
@@ -19,7 +21,7 @@ import type { ManageLogger } from './logger'
 
 // Download errors can contain signed URLs, credentials or response bodies. Keep
 // task responses and logs limited to a safe reason and an optional system code.
-const downloadError = (error: unknown) => ({
+const downloadError = (error: unknown): DownloadErrorResponse => ({
   name: 'DownloadError',
   method: 'downloadBucketFile',
   message: error instanceof DownloadPathError ? error.message : 'Download failed',
@@ -36,18 +38,26 @@ interface DownloadContext {
 
 const activeDownloads = new Map<string, Promise<boolean>>()
 
-export async function scheduleDownloadBatch(
-  config: IStringKeyMap & { [retryDownloadId]?: string },
+export interface ManagedDownloadBatch<F extends DownloadFile = DownloadFile> extends DownloadBatch {
+  fileArray: F[]
+  accountId: string
+  provider: string
+  signal?: AbortSignal
+  [retryDownloadId]?: string
+}
+
+export async function scheduleDownloadBatch<F extends DownloadFile>(
+  config: ManagedDownloadBatch<F>,
   logger: ManageLogger,
-  download: (item: IStringKeyMap, context: DownloadContext) => Promise<void>,
-  relativeName: (item: IStringKeyMap) => string = item => item.fileName,
+  download: (item: F, context: DownloadContext) => Promise<void>,
+  relativeName: (item: F) => string = item => item.fileName,
 ): Promise<boolean> {
   const store = UpDownTaskQueue.getInstance()
   const accountId = transferAccountId(config.provider, config.accountId)
   const jobs: (boolean | Promise<boolean>)[] = []
   const tasks: IDownloadTask[] = []
-  const queued = new Map<string, { id: string; item: IStringKeyMap; destination: DownloadDestination }>()
-  for (const item of config.fileArray as IStringKeyMap[]) {
+  const queued = new Map<string, { id: string; item: F; destination: DownloadDestination }>()
+  for (const item of config.fileArray) {
     const id = config[retryDownloadId] ?? randomUUID()
     const sourceId = JSON.stringify([
       accountId,
@@ -160,10 +170,10 @@ const retryableNetwork = new Set([
   'ERR_HTTP_CONTENT_LENGTH_MISMATCH',
 ])
 
-export function scheduleHttpDownloads(
-  config: IStringKeyMap,
+export function scheduleHttpDownloads<F extends DownloadFile>(
+  config: ManagedDownloadBatch<F>,
   logger: ManageLogger,
-  prepare: (item: IStringKeyMap, signal: AbortSignal) => HttpDownload | Promise<HttpDownload>,
+  prepare: (item: F, signal: AbortSignal) => HttpDownload | Promise<HttpDownload>,
 ) {
   return scheduleDownloadBatch(config, logger, async (item, { signal, createWriteStream, progress }) => {
     for (let attempt = 0; ; attempt++) {

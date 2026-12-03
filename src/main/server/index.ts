@@ -202,4 +202,12 @@ class Server {
   }
 }
 
-export default new Server()
+let uploadServer: Server | undefined
+
+export function getUploadServer() {
+  return (uploadServer ??= new Server())
+}
+
+export function stopUploadServer() {
+  return uploadServer?.shutdown() ?? Promise.resolve()
+}

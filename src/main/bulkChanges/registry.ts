@@ -104,7 +104,7 @@ export async function previewRemoteChanges(event: IIPCEvent, context: BulkContex
   const owner = previewOwner(event.sender)
   const { generation } = owner
   const api = await getManageApi(context.accountId)
-  if (api.currentPicBedConfig.picBedName !== context.provider) throw new Error('Provider context changed')
+  if (api.picBedName !== context.provider) throw new Error('Provider context changed')
   const frozenContext = Object.freeze({
     provider: context.provider,
     accountId: context.accountId,

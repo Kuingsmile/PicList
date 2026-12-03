@@ -150,6 +150,8 @@ const visibleTasks = computed(() =>
 
 function taskReason(item: IDownloadTask) {
   if (['failed', 'canceled'].includes(item.status) && !item.retryable) return t('pages.manage.bucket.retryUnavailable')
-  return item.response?.reason === 'interrupted' ? t('pages.manage.bucket.downloadInterrupted') : undefined
+  return item.response && 'reason' in item.response && item.response.reason === 'interrupted'
+    ? t('pages.manage.bucket.downloadInterrupted')
+    : undefined
 }
 </script>

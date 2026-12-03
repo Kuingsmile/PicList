@@ -1,14 +1,17 @@
 import type { ManageApi } from './manageApi'
+import type { ManageConfig } from './manageConfig'
 
-let configApi: ManageApi | undefined
+let config: ManageConfig | undefined
 
-export default async function getManageApi(picBedName?: string): Promise<ManageApi> {
-  const { ManageApi } = await import('./manageApi')
-  const api = (configApi ??= new ManageApi())
-  await api.refreshIfChanged()
-  return picBedName === undefined ? api : api.forAccount(picBedName)
+export default function getManageApi(accountId?: undefined): Promise<ManageConfig>
+export default function getManageApi(accountId: string): Promise<ManageApi>
+export default async function getManageApi(accountId?: string): Promise<ManageConfig | ManageApi> {
+  const { ManageConfig } = await import('./manageConfig')
+  const owner = (config ??= new ManageConfig())
+  await owner.refreshIfChanged()
+  return accountId === undefined ? owner : owner.forAccount(accountId)
 }
 
 export function destroyManageClients() {
-  return configApi?.destroy()
+  return config?.destroy()
 }

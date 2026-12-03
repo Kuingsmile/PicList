@@ -4,6 +4,8 @@ import https from 'node:https'
 import COS from 'cos-nodejs-sdk-v5'
 
 import type { DeleteResult } from '#/deletion'
+import type { ListedBucket, ListingData } from '#/listing'
+import type { UploadFile } from '#/types/transferTasks'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { encodeObjectPath, getFileMimeType, getPublicObjectUrl } from '~/manage/utils/common'
@@ -15,9 +17,9 @@ import {
   keyedDeleteResult,
   nextDeleteMarker,
 } from '~/manage/utils/deleteObjects'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { createUploadAgents, MIB, scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { createUploadAgents, MIB, scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
 
 const bucketAclMap = new Map<string, COS.BucketACL>([
@@ -69,14 +71,14 @@ class TcyunApi {
     }
   }
 
-  formatFile(item: COS.CosObject, slicedPrefix: string, urlPrefix: string): any {
+  formatFile(item: COS.CosObject, slicedPrefix: string, urlPrefix: string) {
     return {
       ...item,
       key: item.Key,
       fileName: item.Key.replace(slicedPrefix, ''),
       fileSize: parseInt(item.Size),
       formatedTime: new Date(item.LastModified).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       isImage: isImage(item.Key),
       match: false,
@@ -87,7 +89,7 @@ class TcyunApi {
   /**
    * 获取存储桶列表
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<ListedBucket[]> {
     const res = await this.ctx.getService({})
     return res?.Buckets || []
   }
@@ -125,7 +127,7 @@ class TcyunApi {
     return res?.statusCode === 200
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -136,8 +138,8 @@ class TcyunApi {
     const urlPrefix = customUrl || `https://${bucket}.cos.${region}.myqcloud.com`
     let marker: string | undefined
 
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -173,7 +175,7 @@ class TcyunApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -185,8 +187,8 @@ class TcyunApi {
     let marker: string | undefined
 
     let res: COS.GetBucketResult
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -238,7 +240,7 @@ class TcyunApi {
    *  customUrl: string
    * }
    */
-  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<ListingData<'files'>> {
     const {
       bucketName: bucket,
       bucketConfig: { Location: region },
@@ -409,7 +411,7 @@ class TcyunApi {
    * 高级上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch<UploadFile & { region: string }>): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       {
@@ -477,7 +479,7 @@ class TcyunApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, async ({ bucketName, region, key }) => ({
       url: await this.getPreSignedUrl({ bucketName, region, key, expires: 3600 }),
     }))

@@ -10,6 +10,11 @@ import { enforceNumber } from '#/utils/values'
 import { ILogType } from '~/constants'
 import { configPaths } from '~/utils/configPaths'
 
+interface LogConfig {
+  readonly baseDir: string
+  getConfig<T>(name: string): T
+}
+
 export class ManageLogger implements ILogger {
   readonly #level = {
     [ILogType.success]: 'green',
@@ -18,11 +23,11 @@ export class ManageLogger implements ILogger {
     [ILogType.error]: 'red',
   }
 
-  readonly #ctx: IManageApiType
+  readonly #ctx: LogConfig
   #logLevel!: string
   #logPath!: string
 
-  constructor(ctx: IManageApiType) {
+  constructor(ctx: LogConfig) {
     this.#ctx = ctx
   }
 

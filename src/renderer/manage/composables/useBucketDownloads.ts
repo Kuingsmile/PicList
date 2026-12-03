@@ -9,9 +9,11 @@ import type { BucketFile, BucketLocation, BucketViewLifecycle } from '@/manage/t
 import { appendListingItems, ListingSession } from '@/manage/utils/listingSession'
 import { rendererIpc } from '@/services/rendererIpc'
 import { IRPCActionType } from '#/constants/rpcActions'
-import type { ListingRequest } from '#/listing'
+import type { DownloadListingItem, ListingRequest } from '#/listing'
+import type { DownloadBatch } from '#/types/transferTasks'
+
 interface BucketDownloadOptions extends BucketLocation, BucketViewLifecycle {
-  listingIdentity: (kind: ListingRequest['kind'], prefix?: string) => Omit<ListingRequest, 'requestId'>
+  listingIdentity: (kind: 'download', prefix?: string) => Omit<ListingRequest<'download'>, 'requestId'>
   listingParams: (request: ListingRequest) => Record<string, any>
   selectedItems: Ref<BucketFile[]>
   handleCancelCheck: () => void
@@ -36,13 +38,13 @@ export function useBucketDownloads({
 
   const isLoadingDownloadData = ref(false)
 
-  const currentDownloadFileList = reactive([] as any[])
+  const currentDownloadFileList = reactive<DownloadListingItem[]>([])
 
   function showDownloadDialog() {
     isShowDownloadPanel.value = true
   }
 
-  async function handleFolderBatchDownload(item: any) {
+  async function handleFolderBatchDownload(item: BucketFile) {
     if (isDisposed()) return
     isLoadingDownloadData.value = false
     const request = downloadListings.begin(listingIdentity('download', `/${item.key.replace(/^\/+|\/+$/g, '')}/`))
@@ -65,13 +67,13 @@ export function useBucketDownloads({
         IRPCActionType.MANAGE_GET_DEFAULT_DOWNLOAD_FOLDER,
       )
       if (!downloadListings.isCurrent(request)) return
-      const param = {
+      const param: DownloadBatch = {
         downloadPath: manageStore.config.settings.downloadDir || defaultDownloadPath,
         baseDir: paramGet.baseDir,
         keepDirStructure: keepStructure,
         downloadConflictPolicy: manageStore.config.settings.downloadConflictPolicy ?? 'rename',
         maxDownloadFileCount: manageStore.config.settings.maxDownloadFileCount || 5,
-        fileArray: [] as any[],
+        fileArray: [],
       }
       isLoadingDownloadData.value = true
       currentDownloadFileList.length = 0
@@ -92,7 +94,7 @@ export function useBucketDownloads({
           fileName:
             keepStructure && request.provider !== 'local'
               ? item.key.replace(/^\/+|\/+$/g, '')
-              : item.fileName.split(/[\\/]/).pop(),
+              : item.fileName.split(/[\\/]/).pop()!,
           customUrl: paramGet.customUrl,
           downloadUrl: item.downloadUrl,
           githubUrl: item.url,
@@ -114,11 +116,11 @@ export function useBucketDownloads({
     if (await downloadFiles(selectedItems.value)) handleCancelCheck()
   }
 
-  async function downloadFiles(files: any[]) {
+  async function downloadFiles(files: BucketFile[]) {
     const generation = getGeneration()
     const defaultDownloadPath = await rendererIpc.triggerRPC<string>(IRPCActionType.MANAGE_GET_DEFAULT_DOWNLOAD_FOLDER)
     if (isDisposed() || generation !== getGeneration()) return false
-    const param = {
+    const param: DownloadBatch = {
       downloadPath: manageStore.config.settings.downloadDir || defaultDownloadPath,
       baseDir: configMap.value.baseDir,
       keepDirStructure: !!manageStore.config.settings.isDownloadFileKeepDirStructure,
@@ -126,9 +128,9 @@ export function useBucketDownloads({
       maxDownloadFileCount: manageStore.config.settings.maxDownloadFileCount
         ? manageStore.config.settings.maxDownloadFileCount
         : 5,
-      fileArray: [] as any[],
+      fileArray: [],
     }
-    files.forEach((item: any) => {
+    files.forEach(item => {
       if (!item.isDir) {
         param.fileArray.push({
           alias: configMap.value.alias,

@@ -1,4 +1,5 @@
 import type { BucketTextTarget, BucketTextWrite } from '#/bucketText'
+import type { DownloadBatch, UploadFile } from '#/types/transferTasks'
 import { IRPCActionType, IRPCType } from '~/constants'
 import getManageApi from '~/manage'
 import { cancelFilePreview, registerFilePreview } from '~/manage/filePreviewProtocol'
@@ -89,13 +90,13 @@ export default [
   {
     action: IRPCActionType.MANAGE_UPLOAD_BUCKET_FILE,
     type: IRPCType.INVOKE,
-    handler: async (_: IIPCEvent, args: [currentPicBed: string, param: IStringKeyMap]) => {
+    handler: async (_: IIPCEvent, args: [currentPicBed: string, param: { fileArray: UploadFile[] }]) => {
       return (await getManageApi(args[0])).uploadBucketFile(args[1])
     },
   },
   {
     action: IRPCActionType.MANAGE_DOWNLOAD_BUCKET_FILE,
-    handler: async (_: IIPCEvent, args: [currentPicBed: string, param: IStringKeyMap]) => {
+    handler: async (_: IIPCEvent, args: [currentPicBed: string, param: DownloadBatch]) => {
       return (await getManageApi(args[0])).downloadBucketFile(args[1])
     },
   },

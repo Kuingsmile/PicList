@@ -611,17 +611,16 @@ import ToolbarMenu, { type ToolbarMenuOption } from '@/manage/components/Toolbar
 import { useBucketDeletion } from '@/manage/composables/useBucketDeletion'
 import { useBucketDomains } from '@/manage/composables/useBucketDomains'
 import { useBucketDownloads } from '@/manage/composables/useBucketDownloads'
+import { useBucketFileCopy } from '@/manage/composables/useBucketFileCopy'
 import { useBucketFilePreview } from '@/manage/composables/useBucketFilePreview'
 import { useBucketListing } from '@/manage/composables/useBucketListing'
 import { useBucketUploads } from '@/manage/composables/useBucketUploads'
 import { useTransferTasks } from '@/manage/composables/useTransferTasks'
-import { getConfig } from '@/manage/services/configService'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile } from '@/manage/types/bucket'
 import { formatFileSize } from '@/manage/utils/filePresentation'
 import { fileTaskStates } from '@/manage/utils/fileTaskState'
-import { formatLink } from '@/manage/utils/linkFormat'
-import { type CopyFormat, linkFormatList, preSignedUrlFormat } from '@/manage/utils/linkFormat'
+import type { CopyFormat } from '@/manage/utils/linkFormat'
 import {
   type FileColumn,
   fileDate,
@@ -715,6 +714,9 @@ const {
   getPreSignedUrl,
 } = useBucketFilePreview({ configMap, currentPicBedName, currentCustomDomain })
 
+const virtualScrollerRef = useTemplateRef('virtualScrollerRef')
+const resetCopyDropdown = () => virtualScrollerRef.value?.resetCopyDropdown()
+
 const {
   fileListings,
   isLoadingData,
@@ -764,9 +766,7 @@ const {
     isShowCreateFolderDialog.value = false
     draggingFiles.value = false
   },
-  onSorted: () => {
-    virtualScrollerRef.value?.resetCopyDropdown()
-  },
+  onSorted: resetCopyDropdown,
 })
 
 const uploadTaskList = ref([] as IUploadTask[])
@@ -801,8 +801,6 @@ function onAreaDrop(event: DragEvent) {
 }
 
 const isShowCreateFolderDialog = ref(false)
-
-const virtualScrollerRef = useTemplateRef('virtualScrollerRef')
 
 const sortTypeList = ['init', 'name', 'size', 'time', 'ext', 'status', 'check']
 
@@ -846,12 +844,15 @@ const currentLocationLabel = computed(() =>
   ].join(' / '),
 )
 
-const copyMenuOptions = computed<ToolbarMenuOption[]>(() => [
-  ...linkFormatList.map(value => ({ value, label: t(`pages.manage.bucket.linkFormat.${value}`) })),
-  ...(capabilities.value.supportsPresignedUrl
-    ? [{ value: preSignedUrlFormat, label: t('pages.manage.bucket.linkFormat.presign') }]
-    : []),
-])
+const { copyMenuOptions, copyToClipboard, copyLink, copyPreSignedUrl, handleBatchCopyInfo, handleBatchCopyLink } =
+  useBucketFileCopy({
+    configMap,
+    selectedItems,
+    supportsPresignedUrl: () => capabilities.value.supportsPresignedUrl,
+    getPreSignedUrl,
+    onCopied: () => virtualScrollerRef.value?.onCopied(),
+    resetCopyDropdown,
+  })
 
 const sortMenuOptions = computed<ToolbarMenuOption[]>(() =>
   sortTypeList.map(value => ({
@@ -1042,10 +1043,6 @@ const {
     message.success(t(action === 'copy' ? 'pages.manage.bucket.copySuccess' : 'pages.manage.bucket.deleteSuccess')),
 })
 
-watch([layoutStyle, searchText, tableDensity], () => {
-  virtualScrollerRef.value?.resetCopyDropdown()
-})
-
 watch(
   () => configMapProp,
   async newValue => {
@@ -1174,75 +1171,6 @@ function handleCheckAllChange() {
 
 function setAllSelected(selected: boolean) {
   for (const item of filterList.value) setItemSelected(item, selected)
-}
-
-async function handleBatchCopyInfo() {
-  if (selectedItems.value.length === 0) {
-    message.warning(t('pages.manage.bucket.selectFileMsg'))
-    return
-  }
-  const result = {} as IStringKeyMap
-  selectedItems.value.forEach((item: any) => {
-    result[item.fileName] = item
-  })
-  await window.electron.clipboard.writeText(JSON.stringify(result, null, 2))
-  message.success(`${t('pages.manage.bucket.copySuccess')}`)
-}
-
-async function copyLink(item: any, type: string) {
-  const encode = !!(await getConfig('settings.isEncodeUrl'))
-  await copyToClipboard(
-    formatLink(item.url, item.fileName, type, encode, customPasteFormat.value, item.key || item.Key),
-  )
-  virtualScrollerRef.value?.resetCopyDropdown()
-}
-
-async function copyPreSignedUrl(item: BucketFile) {
-  try {
-    await copyToClipboard(await getPreSignedUrl(item))
-  } catch {
-    message.error(t('pages.manage.bucket.copyPreSignedUrlFailed'))
-  }
-}
-
-const customPasteFormat = computed(
-  () =>
-    manageStore.config.picBed[configMap.value.alias]?.customPasteFormat ||
-    manageStore.config.settings.customPasteFormat,
-)
-
-async function handleBatchCopyLink(type: CopyFormat) {
-  if (!selectedItems.value.length) {
-    message.warning(t('pages.manage.bucket.selectFileMsg'))
-    return
-  }
-  try {
-    const result: string[] = []
-    const files = selectedItems.value
-    const format = customPasteFormat.value
-    const encode = type !== preSignedUrlFormat && !!(await getConfig('settings.isEncodeUrl'))
-    for (const item of files) {
-      if (item.isDir) continue
-      if (type === preSignedUrlFormat) {
-        // Signing parameters must be copied exactly as returned by the provider.
-        result.push(await getPreSignedUrl(item))
-      } else {
-        result.push(formatLink(item.url, item.fileName, type, encode, format, item.key || item.Key))
-      }
-    }
-    await window.electron.clipboard.writeText(result.join('\n'))
-    message.success(t('pages.manage.bucket.copySuccess'))
-  } catch {
-    message.error(
-      t(type === preSignedUrlFormat ? 'pages.manage.bucket.copyPreSignedUrlFailed' : 'pages.manage.bucket.copyFailed'),
-    )
-  }
-}
-
-async function copyToClipboard(text: string) {
-  await window.electron.clipboard.writeText(String(text))
-  message.success(t('pages.manage.bucket.copySuccess'))
-  virtualScrollerRef.value?.onCopied()
 }
 
 function onBucketKeydown(event: KeyboardEvent) {

@@ -16,8 +16,6 @@ import {
   uploadFile,
 } from '~/utils/syncSettings'
 
-const STORE_PATH = dataDir()
-
 const commonConfigList = ['data.json']
 const manageConfigList = ['manage.json']
 
@@ -32,7 +30,7 @@ export default [
           files.map(async file => {
             const sourcePath = path.join(picGoConfigPath, file)
             if (file !== 'data.json' && !(await fs.pathExists(sourcePath))) return
-            const targetPath = path.join(STORE_PATH, file.replace('picgo', 'piclist'))
+            const targetPath = path.join(dataDir(), file.replace('picgo', 'piclist'))
             await fs.copy(sourcePath, targetPath, { overwrite: true })
           }),
         )
@@ -75,7 +73,7 @@ export default [
         await Promise.all(
           files.map(async file => {
             const sourcePath = path.join(configDir, file)
-            const targetPath = path.join(STORE_PATH, file)
+            const targetPath = path.join(dataDir(), file)
             await fs.copy(sourcePath, targetPath, { overwrite: true })
           }),
         )
@@ -84,7 +82,7 @@ export default [
             .filter((_, index) => folderExists[index])
             .map(async folder => {
               const sourcePath = path.join(configDir, folder)
-              const targetPath = path.join(STORE_PATH, folder)
+              const targetPath = path.join(dataDir(), folder)
               await fs.copy(sourcePath, targetPath, { overwrite: true })
             }),
         )

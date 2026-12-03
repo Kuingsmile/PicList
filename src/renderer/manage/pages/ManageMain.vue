@@ -386,7 +386,7 @@ import { rendererIpc } from '@/services/rendererIpc'
 import { picBedManualUrlList } from '@/utils/static'
 import { II18nLanguage } from '#/constants/app'
 import { IRPCActionType } from '#/constants/rpcActions'
-import type { ListingResult } from '#/listing'
+import { isRepositoryBucket, type ListedBucket, type ListingResult } from '#/listing'
 import { getProviderCapabilities } from '#/providerCapabilities'
 
 const SIDEBAR_MIN = 180
@@ -427,7 +427,7 @@ const lastBuckets = useLocalStorage<Record<string, string | number>>('manage-mai
 const allPicBedConfigure = shallowRef<IStringKeyMap>(JSON.parse(route.query.allPicBedConfigure as string))
 const currentPagePicBedConfig = shallowRef<IStringKeyMap>(JSON.parse(route.query.config as string))
 
-const bucketList = ref({} as IStringKeyMap)
+const bucketList = ref<Record<string, ListedBucket>>({})
 const currentSelectedBucket = ref('')
 const bucketNameList = ref([] as string[])
 const bucketSearchText = ref('')
@@ -592,14 +592,14 @@ async function getBucketList() {
   isLoadingBucketList.value = true
 
   try {
-    const result = await rendererIpc.triggerRPC<ListingResult>(
+    const result = await rendererIpc.triggerRPC<ListingResult<'buckets'>>(
       IRPCActionType.MANAGE_GET_BUCKET_LIST,
       request.accountId,
       request,
     )
     if (!result) throw new Error('Missing listing response')
     if (!bucketListings.accept(request, result)) return
-    result.fullList.forEach((item: any) => {
+    result.fullList.forEach(item => {
       bucketList.value[item.Name] = item
       bucketNameList.value.push(item.Name)
     })
@@ -616,7 +616,7 @@ async function getBucketList() {
       result.success &&
       request.provider === 'github' &&
       currentPageInMain.value === 'bucket' &&
-      bucketList.value[currentSelectedBucket.value]?.id !== configMap.value.bucketConfig.id
+      repositoryId(bucketList.value[currentSelectedBucket.value]) !== configMap.value.bucketConfig.id
     ) {
       currentPageInMain.value = 'empty'
       currentSelectedBucket.value = ''
@@ -633,6 +633,10 @@ async function getBucketList() {
   }
 }
 
+function repositoryId(bucket?: ListedBucket) {
+  return bucket && isRepositoryBucket(bucket) ? bucket.id : undefined
+}
+
 function restoreSelection() {
   if (currentPageInMain.value !== 'empty' || currentSelectedBucket.value) return
   const remembered = lastBuckets.value[currentAlias.value]
@@ -641,7 +645,9 @@ function restoreSelection() {
     // Older versions saved the bare name, which can match multiple owners.
     const matches = names.filter(name => {
       const repo = bucketList.value[name]
-      return typeof remembered === 'number' ? repo.id === remembered : repo.name === remembered
+      return (
+        isRepositoryBucket(repo) && (typeof remembered === 'number' ? repo.id === remembered : repo.name === remembered)
+      )
     })
     if (matches.length === 1) handleSelectMenu(matches[0])
     return
@@ -687,7 +693,7 @@ function handleSelectMenu(bucketName: string) {
   currentSelectedBucket.value = bucketName
   lastBuckets.value = {
     ...lastBuckets.value,
-    [currentAlias.value]: cpicBedName === 'github' ? configMapT.bucketConfig.id : bucketName,
+    [currentAlias.value]: cpicBedName === 'github' ? (repositoryId(configMapT.bucketConfig) ?? bucketName) : bucketName,
   }
   configMap.value = configMapT
   currentPageInMain.value = 'bucket'

@@ -1,6 +1,8 @@
 import { createEventHook } from '@vueuse/core'
 import Dexie, { Table } from 'dexie'
 
+import type { ListedFile } from '#/listing'
+
 /*
  * create a database for bucket file cache
  *database name: bucketFileDb
@@ -15,7 +17,7 @@ export interface IFileCache {
   key: string
   cachedAt?: number
   context?: string
-  value: any
+  value: { fullList: ListedFile[] }
 }
 
 /**

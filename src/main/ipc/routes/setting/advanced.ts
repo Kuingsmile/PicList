@@ -1,12 +1,12 @@
 import { IRPCActionType, IRPCType } from '~/constants'
 import { getLocalFileServerConfig, saveLocalFileServer } from '~/fileServer/localFileServer'
 import { defineRpcHandler } from '~/ipc/router'
-import server from '~/server'
+import { getUploadServer } from '~/server'
 
 export default [
   {
     action: IRPCActionType.GET_UPLOAD_SERVER_ORIGIN,
-    handler: async () => server.getStatus().origin,
+    handler: async () => getUploadServer().getStatus().origin,
     type: IRPCType.INVOKE,
   },
   {
@@ -25,7 +25,7 @@ export default [
   {
     action: IRPCActionType.ADVANCED_UPDATE_SERVER,
     handler: async () => {
-      server.restart()
+      getUploadServer().restart()
     },
   },
 ]

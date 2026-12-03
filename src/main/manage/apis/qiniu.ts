@@ -2,6 +2,7 @@ import axios from 'axios'
 import qiniu from 'qiniu'
 
 import type { DeleteResult } from '#/deletion'
+import type { ListedBucket, ListingData } from '#/listing'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { encodeObjectPath, getFileMimeType, getPublicObjectUrl, hmacSha1Base64 } from '~/manage/utils/common'
@@ -12,10 +13,18 @@ import {
   failedKeys,
   qiniuDeleteResult,
 } from '~/manage/utils/deleteObjects'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { MIB, scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { MIB, scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
+
+interface QiniuObject {
+  key: string
+  fsize: number
+  putTime: number
+  mimeType: string
+  hash: string
+}
 
 class QiniuApi {
   mac: qiniu.auth.digest.Mac
@@ -54,7 +63,7 @@ class QiniuApi {
     }
   }
 
-  formatFile(item: any, slicedPrefix: string, urlPrefix: string) {
+  formatFile(item: QiniuObject, slicedPrefix: string, urlPrefix: string) {
     const fileName = item.key.replace(slicedPrefix, '')
     return {
       ...item,
@@ -62,7 +71,7 @@ class QiniuApi {
       url: getPublicObjectUrl(urlPrefix, item.key),
       fileSize: item.fsize,
       formatedTime: new Date(parseInt(item.putTime.toString().slice(0, -4), 10)).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(fileName) || /^image\//i.test(item.mimeType || ''),
@@ -98,7 +107,7 @@ class QiniuApi {
   /**
    * 获取存储桶列表
    */
-  async getBucketList(): Promise<any> {
+  async getBucketList(): Promise<ListedBucket[]> {
     const host = this.hostList.getBucketList
     const authorization = qiniu.util.generateAccessToken(this.mac, host, undefined)
     const res = await axios.get(host, {
@@ -109,7 +118,7 @@ class QiniuApi {
       timeout: this.timeout,
     })
     if (res?.status === 200 && res?.data?.length) {
-      const result = [] as any[]
+      const result: (ListedBucket & { Private: number })[] = []
       for (const dataItem of res.data) {
         const info = await this.getBucketInfo({ bucketName: dataItem })
         if (!info.success) return []
@@ -235,13 +244,13 @@ class QiniuApi {
       : false
   }
 
-  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListRecursively(configMap: IStringKeyMap, listing: ListingContext<'download'>): Promise<void> {
     const { bucketName: bucket, prefix, customUrl: urlPrefix } = configMap
     let marker = undefined as any
     const slicedPrefix = prefix.slice(1)
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'download'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -272,7 +281,7 @@ class QiniuApi {
       if (res && res.respInfo.statusCode === 200) {
         res.respBody &&
           res.respBody.items &&
-          res.respBody.items.forEach((item: any) => {
+          res.respBody.items.forEach((item: QiniuObject) => {
             !item.key.endsWith('/') && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
           })
         await listing.publish(result)
@@ -291,13 +300,13 @@ class QiniuApi {
     result.fullList = []
   }
 
-  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     const { bucketName: bucket, prefix, customUrl: urlPrefix } = configMap
     let marker = undefined as any
     const slicedPrefix = prefix.slice(1)
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -334,7 +343,7 @@ class QiniuApi {
           })
         res.respBody &&
           res.respBody.items &&
-          res.respBody.items.forEach((item: any) => {
+          res.respBody.items.forEach((item: QiniuObject) => {
             !item.key.endsWith('/') && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
           })
         await listing.publish(result)
@@ -368,11 +377,11 @@ class QiniuApi {
    *  customUrl: string
    * }
    */
-  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<ListingData<'files'>> {
     const { bucketName: bucket, prefix, marker, itemsPerPage, customUrl: urlPrefix } = configMap
     const slicedPrefix = prefix.slice(1)
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       isTruncated: false,
       nextMarker: '',
       success: false,
@@ -408,7 +417,7 @@ class QiniuApi {
         })
       }
       if (res.respBody?.items) {
-        res.respBody.items.forEach((item: any) => {
+        res.respBody.items.forEach((item: QiniuObject) => {
           !item.key.endsWith('/') && result.fullList.push(this.formatFile(item, slicedPrefix, urlPrefix))
         })
       }
@@ -553,7 +562,7 @@ class QiniuApi {
    * 上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     return scheduleUploadBatch(
       configMap,
       { provider: 'qiniu', account: [this.accessKey], normalizeKey: true, memory: () => 12 * MIB },
@@ -614,7 +623,7 @@ class QiniuApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, async item => ({
       url: await this.getPreSignedUrl({ ...item, expires: 36000 }),
     }))

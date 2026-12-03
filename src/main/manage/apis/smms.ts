@@ -5,16 +5,28 @@ import axios, { AxiosInstance } from 'axios'
 import FormData from 'form-data'
 import fs from 'fs-extra'
 
+import type { ListingData } from '#/listing'
+import type { DownloadFile } from '#/types/transferTasks'
 import UpDownTaskQueue from '~/manage/datastore/upDownTaskQueue'
 import type { ListingContext } from '~/manage/listingRequest'
 import { TransferError } from '~/manage/transferScheduler'
 import { getFileMimeType, gotUpload, isUploadResponseObject, isUploadResponseString } from '~/manage/utils/common'
-import { scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
+import { type ManagedDownloadBatch, scheduleHttpDownloads } from '~/manage/utils/downloadBatch'
 import { ManageLogger } from '~/manage/utils/logger'
-import { scheduleUploadBatch } from '~/manage/utils/uploadFile'
+import { scheduleUploadBatch, type UploadBatch } from '~/manage/utils/uploadFile'
 import { isImage } from '~/utils/filesystem'
 
 const FILE_HISTORY_PAGE_SIZE = 30
+
+interface ImageEntry {
+  path: string
+  filename: string
+  storename: string
+  size: number
+  created_at: number
+  hash: string
+  url: string
+}
 
 class SmmsApi {
   baseUrl = 'https://s.ee/api/v1'
@@ -39,7 +51,7 @@ class SmmsApi {
     this.logger = logger
   }
 
-  formatFile(item: any) {
+  formatFile(item: ImageEntry) {
     return {
       ...item,
       Key: item.path,
@@ -47,7 +59,7 @@ class SmmsApi {
       fileName: item.filename,
       fileSize: item.size,
       formatedTime: new Date(item.created_at * 1000).toLocaleString(),
-      isDir: false,
+      isDir: false as const,
       checked: false,
       match: false,
       isImage: isImage(item.storename),
@@ -70,11 +82,11 @@ class SmmsApi {
     return data.length >= FILE_HISTORY_PAGE_SIZE
   }
 
-  async getBucketListBackstage(_configMap: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketListBackstage(_configMap: IStringKeyMap, listing: ListingContext<'files'>): Promise<void> {
     let marker = 1
     let res: any
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       success: false,
       finished: false,
     }
@@ -96,7 +108,7 @@ class SmmsApi {
           result.fullList = []
           return
         } else {
-          res.data.data.forEach((item: any) => {
+          res.data.data.forEach((item: ImageEntry) => {
             result.fullList.push(this.formatFile(item))
           })
           await listing.publish(result)
@@ -131,11 +143,14 @@ class SmmsApi {
    *  customUrl: string
    * }
    */
-  async getBucketFileList({ currentPage }: IStringKeyMap, listing: ListingContext): Promise<any> {
+  async getBucketFileList(
+    { currentPage }: IStringKeyMap,
+    listing: ListingContext<'files'>,
+  ): Promise<ListingData<'files'>> {
     const requestedPage = Number(currentPage)
     const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
-    const result = {
-      fullList: [] as any,
+    const result: ListingData<'files'> = {
+      fullList: [],
       isTruncated: false,
       nextMarker: '',
       success: false,
@@ -153,7 +168,7 @@ class SmmsApi {
 
     if (res.data.data.length === 0) return { ...result, success: true }
 
-    res.data.data.forEach((item: any) => {
+    res.data.data.forEach((item: ImageEntry) => {
       result.fullList.push(this.formatFile(item))
     })
     return {
@@ -189,7 +204,7 @@ class SmmsApi {
    * 上传文件
    * @param configMap
    */
-  async uploadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async uploadBucketFile(configMap: UploadBatch): Promise<boolean> {
     const instance = UpDownTaskQueue.getInstance()
     return scheduleUploadBatch(
       configMap,
@@ -228,7 +243,7 @@ class SmmsApi {
    * 下载文件
    * @param configMap
    */
-  async downloadBucketFile(configMap: IStringKeyMap): Promise<boolean> {
+  async downloadBucketFile(configMap: ManagedDownloadBatch<DownloadFile & { downloadUrl: string }>): Promise<boolean> {
     return scheduleHttpDownloads(configMap, this.logger, item => ({ url: item.downloadUrl }))
   }
 }

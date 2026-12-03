@@ -6,11 +6,16 @@ import { MANAGE_DOWNLOAD_TASKS_CHANGED, MANAGE_UPLOAD_TASKS_CHANGED } from '#/co
 import { TaskCheckpoint } from '~/services/taskCheckpoint'
 
 import { finishImportedFileUpload, retainImportedFileForUpload } from '../utils/urlImportFiles'
-import { decodeManagementCheckpoint, isTerminalManagementTask, managementTaskMetadata } from './taskMetadata'
+import {
+  decodeManagementCheckpoint,
+  downloadTaskMetadata,
+  isTerminalManagementTask,
+  uploadTaskMetadata,
+} from './taskMetadata'
 import { TransferTaskList } from './transferTaskList'
 
 class UpDownTaskQueue {
-  private static instance: UpDownTaskQueue
+  private static instance?: UpDownTaskQueue
   readonly uploads = new TransferTaskList<IUploadTask>(MANAGE_UPLOAD_TASKS_CHANGED, () => this.checkpoint.schedule())
   readonly downloads = new TransferTaskList<IDownloadTask>(MANAGE_DOWNLOAD_TASKS_CHANGED, () =>
     this.checkpoint.schedule(),
@@ -23,8 +28,8 @@ class UpDownTaskQueue {
       this.uploads.pruneHistory()
       this.downloads.pruneHistory()
       return {
-        uploadTaskQueue: this.uploads.all().map(managementTaskMetadata),
-        downloadTaskQueue: this.downloads.all().map(managementTaskMetadata),
+        uploadTaskQueue: this.uploads.all().map(uploadTaskMetadata),
+        downloadTaskQueue: this.downloads.all().map(downloadTaskMetadata),
       }
     },
     onError: () => console.error('Management task checkpoint unavailable'),
@@ -39,8 +44,13 @@ class UpDownTaskQueue {
     }
   }
 
-  static getInstance() {
+  static restoreFromCheckpoint() {
     return (UpDownTaskQueue.instance ??= new UpDownTaskQueue())
+  }
+
+  static getInstance() {
+    if (!UpDownTaskQueue.instance) throw new Error('Management queues have not been restored')
+    return UpDownTaskQueue.instance
   }
 
   getAllUploadTask() {
@@ -52,9 +62,9 @@ class UpDownTaskQueue {
     this.uploads.addMany(tasks)
   }
 
-  updateUploadTask(task: Partial<IUploadTask>) {
+  updateUploadTask(task: Partial<IUploadTask> & { id: string }) {
     this.uploads.update(task)
-    if (task.id && isTerminalManagementTask(task.status)) finishImportedFileUpload(task.id)
+    if (isTerminalManagementTask(task.status)) finishImportedFileUpload(task.id)
   }
 
   removeDownloadTask(taskId: string) {
@@ -69,7 +79,7 @@ class UpDownTaskQueue {
     return this.downloads.all()
   }
 
-  updateDownloadTask(task: Partial<IDownloadTask>) {
+  updateDownloadTask(task: Partial<IDownloadTask> & { id: string }) {
     this.downloads.update(task)
   }
 

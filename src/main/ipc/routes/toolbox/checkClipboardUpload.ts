@@ -10,8 +10,6 @@ import { CLIPBOARD_IMAGE_FOLDER } from '~/utils/static'
 
 const sendToolboxRes = sendToolboxResWithType(IToolboxItemType.HAS_PROBLEM_WITH_CLIPBOARD_PIC_UPLOAD)
 
-const defaultClipboardImagePath = path.join(defaultDir(), CLIPBOARD_IMAGE_FOLDER)
-
 export const checkClipboardUploadMap: IToolboxCheckerMap<string> = {
   [IToolboxItemType.HAS_PROBLEM_WITH_CLIPBOARD_PIC_UPLOAD]: async event => {
     sendToolboxRes(event, {
@@ -39,6 +37,7 @@ export const checkClipboardUploadMap: IToolboxCheckerMap<string> = {
         })
       }
     } else {
+      const defaultClipboardImagePath = path.join(defaultDir(), CLIPBOARD_IMAGE_FOLDER)
       sendToolboxRes(event, {
         status: IToolboxItemCheckStatus.ERROR,
         msg: t('main.toolbox.clipboardFilePathNotExistTips', {

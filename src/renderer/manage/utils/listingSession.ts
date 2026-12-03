@@ -2,10 +2,12 @@ import {
   LISTING_PAGE_ITEMS,
   listingChannels,
   listingItemKey,
+  type ListingKind,
   type ListingRequest,
   type ListingResult,
   type ListingUpdate,
   sameListingRequest,
+  type StreamListingKind,
 } from '../../../shared/listing'
 
 type Bridge = Pick<Window['electron'], 'sendToMain' | 'ipcRendererOn'>
@@ -27,7 +29,7 @@ export class ListingSession {
     return this.active?.request
   }
 
-  begin(identity: Omit<ListingRequest, 'requestId'>): ListingRequest {
+  begin<K extends ListingKind>(identity: Omit<ListingRequest<K>, 'requestId'>): ListingRequest<K> {
     this.cancel()
     const request = { ...identity, requestId: crypto.randomUUID() }
     if (!this.disposed) this.active = { request, finished: false, sequence: 0, seen: new Set() }
@@ -38,7 +40,7 @@ export class ListingSession {
     return !this.disposed && !!this.active && sameListingRequest(this.active.request, request)
   }
 
-  accept(request: ListingRequest, result: ListingResult): boolean {
+  accept<K extends ListingKind>(request: ListingRequest<K>, result: ListingResult<NoInfer<K>>): boolean {
     if (!this.isCurrent(request) || this.active!.finished || !sameListingRequest(request, result)) return false
     if (result.finished) this.complete(request)
     return true
@@ -52,25 +54,30 @@ export class ListingSession {
     this.active!.unsubscribe = undefined
   }
 
-  subscribe(request: ListingRequest, consume: (result: ListingUpdate) => void | Promise<void>) {
+  subscribe<K extends StreamListingKind>(
+    request: ListingRequest<K>,
+    consume: (result: ListingUpdate<K>) => void | Promise<void>,
+  ) {
     if (!this.isCurrent(request)) return
     this.active!.unsubscribe?.()
     this.active!.unsubscribe = this.bridge.ipcRendererOn(
       listingChannels(request.kind).result,
-      (result: ListingUpdate) => {
+      (result: ListingUpdate<K>) => {
         if (!this.isCurrent(request) || this.active!.finished || !sameListingRequest(request, result)) return
         const active = this.active!
         if (result.sequence !== active.sequence + 1) return
         active.sequence = result.sequence
-        const items = result.items.filter(item => {
-          const key = listingItemKey(item)
-          if (active.seen.has(key)) return false
-          active.seen.add(key)
-          return true
-        })
-        if (result.finished) this.complete(request)
+        if (result.phase === 'page') {
+          const items = result.items.filter(item => {
+            const key = listingItemKey(item)
+            if (active.seen.has(key)) return false
+            active.seen.add(key)
+            return true
+          })
+          result = { ...result, items }
+        } else this.complete(request)
         try {
-          const consumed = consume({ ...result, items })
+          const consumed = consume(result)
           // The consumer can await Vue's render tick before returning its credit.
           void Promise.resolve(consumed)
             .then(() => {
@@ -100,7 +107,7 @@ export class ListingSession {
 }
 
 /** Also safe for large cache hits: never spread an entire bucket into a function call. */
-export function appendListingItems(target: any[], items: any[]) {
+export function appendListingItems<T>(target: T[], items: NoInfer<T>[]) {
   for (let offset = 0; offset < items.length; offset += LISTING_PAGE_ITEMS) {
     target.push(...items.slice(offset, offset + LISTING_PAGE_ITEMS))
   }
