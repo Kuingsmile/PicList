@@ -1,8 +1,35 @@
+import { isBucketTextFile } from '#/bucketText'
+import { audioExt, videoExt } from '#/mediaExtensions'
+import { getProviderCapabilities } from '#/providerCapabilities'
 import { formatEndpoint } from '#/utils/url'
 
 import { getAuthHeader } from './digestAuth'
 
 export type PreviewKind = 'image' | 'audio' | 'video' | 'markdown' | 'text' | 'pdf'
+
+export function usesSignedObjectUrl(provider: string, signingEnabled: boolean, privateRepo = false): boolean {
+  if (provider === 'github' && privateRepo) return true
+  // WebDAV authenticates requests to the endpoint separately.
+  return provider !== 'webdavplist' && signingEnabled && getProviderCapabilities(provider).supportsPresignedUrl
+}
+
+export function getBucketPreviewKind(item: {
+  fileName?: string
+  isDir?: boolean
+  isImage?: boolean
+}): PreviewKind | undefined {
+  if (item.isDir) return undefined
+  const fileName = (item.fileName ?? '').toLowerCase()
+  const dotIndex = fileName.lastIndexOf('.')
+  const extension = dotIndex > 0 ? fileName.slice(dotIndex) : ''
+  if (item.isImage) return 'image'
+  if (extension === '.pdf') return 'pdf'
+  if (extension === '.md' || extension === '.markdown') return 'markdown'
+  if (isBucketTextFile(fileName)) return 'text'
+  if (videoExt.includes(extension)) return 'video'
+  if (audioExt.includes(extension)) return 'audio'
+  return undefined
+}
 
 interface WebdavCredentials {
   authType?: string

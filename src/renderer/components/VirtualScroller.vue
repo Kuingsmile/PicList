@@ -148,10 +148,11 @@ const viewportStyle = computed(() => ({
 }))
 
 function captureAnchor(): ScrollAnchor | undefined {
+  // At the top, keep showing the first row even if a streamed listing is reordered.
+  if (scrollTop.value === 0 || !items.length) return undefined
   const { rowStride, itemsPerRow } = gridCalculations.value
   const row = Math.floor(scrollTop.value / rowStride)
   const index = Math.min(items.length - 1, row * itemsPerRow)
-  if (index < 0) return undefined
   return { key: itemKey(items[index], index), index, fraction: (scrollTop.value - row * rowStride) / rowStride }
 }
 

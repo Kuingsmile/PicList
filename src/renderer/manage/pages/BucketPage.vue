@@ -492,7 +492,7 @@
       :item="previewItem"
       :images="previewImages"
       @open="openFilePreview"
-      @saved="resetParam(true, true)"
+      @saved="handlePreviewSaved"
       @error="handlePreviewError"
       @copy="copyToClipboard"
     />
@@ -501,7 +501,18 @@
     <BucketFileInfoDialog
       v-model:visible="isShowFileInfo"
       :current-showed-file-info="currentShowedFileInfo"
+      :config-map="configMap"
+      :copy-menu-options="copyMenuOptions"
+      :get-s3-config="handleGetS3Config"
+      :get-webdav-config="handleGetWebdavConfig"
+      :get-pre-signed-url="getPreSignedUrl"
+      enable-actions
       @copy="copyToClipboard"
+      @copy-link="copyLink"
+      @copy-pre-signed-url="copyPreSignedUrl"
+      @preview="openFilePreview"
+      @download="downloadFiles"
+      @download-folder="handleFolderBatchDownload"
     />
 
     <BucketSingleRenameDialog ref="singleRename" />
@@ -1107,6 +1118,11 @@ function handleBucketContainerScroll() {
 function handleShowFileInfo(item: any) {
   isShowFileInfo.value = true
   currentShowedFileInfo.value = item
+}
+
+function handlePreviewSaved() {
+  isShowFileInfo.value = false
+  return resetParam(true, true)
 }
 
 async function handleBreadcrumbClick(prefix: string) {

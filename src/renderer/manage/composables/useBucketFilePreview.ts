@@ -5,11 +5,15 @@ import { useFilePreview } from '@/composables/useFilePreview'
 import useMessage from '@/composables/useMessage'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, BucketLocation } from '@/manage/types/bucket'
-import { type PreviewKind, type PreviewSource, webdavPreviewSource } from '@/manage/utils/filePreview'
+import {
+  getBucketPreviewKind,
+  type PreviewKind,
+  type PreviewSource,
+  usesSignedObjectUrl,
+  webdavPreviewSource,
+} from '@/manage/utils/filePreview'
 import { rendererIpc } from '@/services/rendererIpc'
-import { isBucketTextFile } from '#/bucketText'
 import { IRPCActionType } from '#/constants/rpcActions'
-import { audioExt, videoExt } from '#/mediaExtensions'
 import { getProviderCapabilities } from '#/providerCapabilities'
 
 export function useBucketFilePreview({
@@ -52,15 +56,8 @@ export function useBucketFilePreview({
 
   async function openFilePreview(item: BucketFile) {
     const fileName = (item.fileName ?? '').toLowerCase()
-    const extension = window.node.path.extname(fileName)
-    let kind: PreviewKind
-    if (item.isImage) kind = 'image'
-    else if (extension === '.pdf') kind = 'pdf'
-    else if (extension === '.md' || extension === '.markdown') kind = 'markdown'
-    else if (isBucketTextFile(fileName)) kind = 'text'
-    else if (videoExt.includes(extension)) kind = 'video'
-    else if (audioExt.includes(extension)) kind = 'audio'
-    else return
+    const kind = getBucketPreviewKind(item)
+    if (!kind) return
 
     try {
       const source = getPreviewSource(item, fileName, kind)
@@ -103,8 +100,11 @@ export function useBucketFilePreview({
         return url
       }
     } else if (
-      (manageStore.config.settings.isUsePreSignedUrl && capabilities.supportsPresignedUrl) ||
-      (provider === 'github' && configMap.value.bucketConfig.private)
+      usesSignedObjectUrl(
+        provider,
+        !!manageStore.config.settings.isUsePreSignedUrl,
+        configMap.value.bucketConfig?.private,
+      )
     ) {
       const params = handleGetS3Config(item)
       source.resolveUrl = () =>

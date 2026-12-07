@@ -160,15 +160,7 @@
             >
               <!-- Pre-signed image preview -->
               <ImagePreSign
-                v-if="
-                  isShowThumbnail &&
-                  !item.isDir &&
-                  item.isImage &&
-                  capabilities.thumbnailStrategy !== 'webdav' &&
-                  capabilities.thumbnailStrategy !== 'local' &&
-                  ((capabilities.supportsPresignedUrl && isUsePreSignedUrl) ||
-                    (currentPicBedName === 'github' && configMap.bucketConfig?.private))
-                "
+                v-if="isShowThumbnail && !item.isDir && item.isImage && useSignedUrl"
                 :is-show-thumbnail="isShowThumbnail"
                 :item
                 :alias="configMap.alias"
@@ -451,7 +443,7 @@ import EmptyPage from '@/manage/pages/EmptyPage.vue'
 import { useManageStore } from '@/manage/stores/manageStore'
 import type { BucketFile, ISortTypeList } from '@/manage/types/bucket'
 import { getFileIconPath } from '@/manage/utils/filePresentation'
-import { getPreviewReferrerPolicy } from '@/manage/utils/filePreview'
+import { getPreviewReferrerPolicy, usesSignedObjectUrl } from '@/manage/utils/filePreview'
 import { linkFormatList } from '@/manage/utils/linkFormat'
 import { ThumbnailCache } from '@/manage/utils/thumbnailCache'
 import { appendThumbnailSuffix } from '@/manage/utils/thumbnailUrl'
@@ -654,7 +646,13 @@ const isShowThumbnail = computed(() => manageStore.config.settings.isShowThumbna
 
 const thumbnailSuffix = computed(() => manageStore.config.settings.thumbnailSuffix ?? '')
 
-const isUsePreSignedUrl = computed(() => manageStore.config.settings.isUsePreSignedUrl ?? false)
+const useSignedUrl = computed(() =>
+  usesSignedObjectUrl(
+    currentPicBedName.value,
+    !!manageStore.config.settings.isUsePreSignedUrl,
+    configMap.value.bucketConfig?.private,
+  ),
+)
 
 function getThumbnailUrl(url: string) {
   return appendThumbnailSuffix(url, thumbnailSuffix.value)
