@@ -1,3 +1,104 @@
+# :tada: 3.7.0 (2026-12-08)
+
+### :sparkles: Features
+
+* add a tag system for the gallery ([b716c17](https://github.com/Kuingsmile/piclist/commit/b716c17))
+* add bucket text editing, image preview rotation and watermark preset controls ([5f4323a](https://github.com/Kuingsmile/piclist/commit/5f4323a))
+* add UI scaling, improve keyboard navigation and localize bucket details ([32147bc](https://github.com/Kuingsmile/piclist/commit/32147bc))
+* bredcrumbs now start at configured baseDir in bucket page ([4d97345](https://github.com/Kuingsmile/piclist/commit/4d97345))
+* browser image can be parsed when drag and drop ([6de47c5](https://github.com/Kuingsmile/piclist/commit/6de47c5))
+* improve performance of file preview of sftp ([0d740f3](https://github.com/Kuingsmile/piclist/commit/0d740f3))
+* optimize  performance of clipboard/gallery/manage page ([1edcba1](https://github.com/Kuingsmile/piclist/commit/1edcba1))
+* optimize compatibility with autoback plugin ([a844593](https://github.com/Kuingsmile/piclist/commit/a844593)), closes [#605](https://github.com/Kuingsmile/piclist/issues/605)
+* optimize plguin update handling ([1f19451](https://github.com/Kuingsmile/piclist/commit/1f19451))
+* optimize reverse check logic and presign thumbnail show ([aa80fb5](https://github.com/Kuingsmile/piclist/commit/aa80fb5))
+* optimize server port retry ([612e0c4](https://github.com/Kuingsmile/piclist/commit/612e0c4))
+* optimize the file info page of manage bucket page ([3b3b820](https://github.com/Kuingsmile/piclist/commit/3b3b820))
+* optimize theme and ui ([18c9c21](https://github.com/Kuingsmile/piclist/commit/18c9c21))
+* optimize UI of picbed switcher and upload page ([109053a](https://github.com/Kuingsmile/piclist/commit/109053a))
+* optimize url filename get ([6a11fbd](https://github.com/Kuingsmile/piclist/commit/6a11fbd))
+* remove bundled scripts which will never be used actually ([3e6f3a0](https://github.com/Kuingsmile/piclist/commit/3e6f3a0))
+* remove clear all task in bucket page for safety reason ([82253bf](https://github.com/Kuingsmile/piclist/commit/82253bf))
+* restore buildin file server ([43de4a4](https://github.com/Kuingsmile/piclist/commit/43de4a4)), closes [#600](https://github.com/Kuingsmile/piclist/issues/600)
+* support bucket download retries, staged uploads and single-file renames ([3acb3e8](https://github.com/Kuingsmile/piclist/commit/3acb3e8))
+* support cancelable bucket downloads and reuse account clients ([481f5e3](https://github.com/Kuingsmile/piclist/commit/481f5e3))
+* support watermark preset/text placeholder and random watermark ([ad15e83](https://github.com/Kuingsmile/piclist/commit/ad15e83)), closes [#524](https://github.com/Kuingsmile/piclist/issues/524)
+* upgrade gallery sync bundles to v2 ([5c69e4a](https://github.com/Kuingsmile/piclist/commit/5c69e4a))
+* windows now downloads the full installer directly in one pass ([9f302d0](https://github.com/Kuingsmile/piclist/commit/9f302d0))
+
+### :bug: Bug Fixes
+
+* accepts duplicate profile names that core rejects at upload ([f7dc963](https://github.com/Kuingsmile/piclist/commit/f7dc963))
+* account name contains dots may breaks manage page ([ea7c7a4](https://github.com/Kuingsmile/piclist/commit/ea7c7a4))
+* advanced-rename preview shows the wrong folder-only name ([ba8eb35](https://github.com/Kuingsmile/piclist/commit/ba8eb35))
+* copy API generates an unusable endpoint after port fallback or on IPv6 ([3c10eda](https://github.com/Kuingsmile/piclist/commit/3c10eda))
+* desktop deletes readable configuration files at startup if contains comments ([c062604](https://github.com/Kuingsmile/piclist/commit/c062604))
+* disabling folder preservation still creates subdirectories on four providers ([fdfb80f](https://github.com/Kuingsmile/piclist/commit/fdfb80f))
+* ensure temporary files are cleared and listeners removed on quit ([dd4fad3](https://github.com/Kuingsmile/piclist/commit/dd4fad3))
+* fix github auto import issue and optimize sha getting ([63d05ae](https://github.com/Kuingsmile/piclist/commit/63d05ae))
+* fix pre-sign url issue in bucket page ([412b71c](https://github.com/Kuingsmile/piclist/commit/412b71c))
+* fix S3 folder can block its own download ([e4f506d](https://github.com/Kuingsmile/piclist/commit/e4f506d))
+* fix sync issue for gitee and webdav ([9d9107d](https://github.com/Kuingsmile/piclist/commit/9d9107d))
+* fix unexpected scroll on manage login page ([2de8ccb](https://github.com/Kuingsmile/piclist/commit/2de8ccb))
+* fix WebDAV digest authentication and report failed retries ([9428913](https://github.com/Kuingsmile/piclist/commit/9428913))
+* for alist, improve token retrieval logic ([e696c3f](https://github.com/Kuingsmile/piclist/commit/e696c3f))
+* fresh Traditional Chinese installation uses two language variants ([2040de9](https://github.com/Kuingsmile/piclist/commit/2040de9))
+* gallery cloud deletion can target the wrong S3 key ([b4fd713](https://github.com/Kuingsmile/piclist/commit/b4fd713))
+* gallery Copy URL double-encodes links already fixed by core ([9b3d565](https://github.com/Kuingsmile/piclist/commit/9b3d565))
+* gallery triggers redundant queries on mount and reactivation ([3a1e3ea](https://github.com/Kuingsmile/piclist/commit/3a1e3ea))
+* gitHub settings restore reports success after writing an invalid configuration ([ddcdfd4](https://github.com/Kuingsmile/piclist/commit/ddcdfd4))
+* gitHub Storage Manager can write to the wrong repository ([36d6fec](https://github.com/Kuingsmile/piclist/commit/36d6fec))
+* harden local file serving and gallery sync and centralize clipboard watching ([0eee08c](https://github.com/Kuingsmile/piclist/commit/0eee08c))
+* huawei obs deletion fails on  special filenames or paths ([0c2c93a](https://github.com/Kuingsmile/piclist/commit/0c2c93a))
+* list bucket name when token have no permission for listbuckets ([bf60886](https://github.com/Kuingsmile/piclist/commit/bf60886))
+* multipart uploads corrupt correctly decoded accented filenames ([0acfd72](https://github.com/Kuingsmile/piclist/commit/0acfd72))
+* network error can strand an entire private GitHub download batch ([f15efa6](https://github.com/Kuingsmile/piclist/commit/f15efa6))
+* npm registry request times out misclassified as user abort ([5f47785](https://github.com/Kuingsmile/piclist/commit/5f47785))
+* optimze gallery preview ([4c9e876](https://github.com/Kuingsmile/piclist/commit/4c9e876))
+* preserve PicBed visibility and serialize image processing saves ([0ec1e0b](https://github.com/Kuingsmile/piclist/commit/0ec1e0b))
+* preserve settings and prevent stale IPC updates ([7598e88](https://github.com/Kuingsmile/piclist/commit/7598e88))
+* prevent unsafe storage operations and recover interrupted uploads ([ca77fa3](https://github.com/Kuingsmile/piclist/commit/ca77fa3))
+* refactor codes of several pages ([ad81e73](https://github.com/Kuingsmile/piclist/commit/ad81e73))
+* s3 displays folder markers as phantom unnamed files in manage page ([1fd6230](https://github.com/Kuingsmile/piclist/commit/1fd6230))
+* s3 region lookup failure hides every later bucket ([29ecf80](https://github.com/Kuingsmile/piclist/commit/29ecf80))
+* saving empty upload server host resets server config ([e37080f](https://github.com/Kuingsmile/piclist/commit/e37080f))
+* source cleanup removes the completed Local upload ([0924d9f](https://github.com/Kuingsmile/piclist/commit/0924d9f))
+* split UTF-8 character makes the desktop server lose an existing file ([76f887c](https://github.com/Kuingsmile/piclist/commit/76f887c))
+* storage Manager changes literal dollars in renamed files ([ffa303e](https://github.com/Kuingsmile/piclist/commit/ffa303e))
+* storage Manager public links truncate object keys containing # ([f3ee01b](https://github.com/Kuingsmile/piclist/commit/f3ee01b))
+* storage Manager sends a truncated GitHub upload path ([8aebbef](https://github.com/Kuingsmile/piclist/commit/8aebbef))
+* tencent cos failed to create non-private bucket ([7e73203](https://github.com/Kuingsmile/piclist/commit/7e73203))
+* tencent COS ignores the concurrent download limit ([bfef756](https://github.com/Kuingsmile/piclist/commit/bfef756))
+* unhandled rejection in custom domain freezes bucket page ([be5e0f6](https://github.com/Kuingsmile/piclist/commit/be5e0f6))
+* upyun bulk rename issues ([ba4e250](https://github.com/Kuingsmile/piclist/commit/ba4e250))
+* upyun pagination loops if x-upyun-list-iter is missing ([e9be1a7](https://github.com/Kuingsmile/piclist/commit/e9be1a7))
+
+### :pencil: Documentation
+
+* prepare changelog for 3.7.0 ([229d470](https://github.com/Kuingsmile/piclist/commit/229d470))
+* prepare changelog for 3.7.0 ([48096b1](https://github.com/Kuingsmile/piclist/commit/48096b1))
+* update changelog for 3.6.2 ([d6dde5f](https://github.com/Kuingsmile/piclist/commit/d6dde5f))
+
+### :zap: Performance Improvements
+
+* improve task scheduler performance about 51x faster ([8d475ca](https://github.com/Kuingsmile/piclist/commit/8d475ca))
+* load gallery rows on demand and cache bucket thumbnails ([6a73e58](https://github.com/Kuingsmile/piclist/commit/6a73e58))
+* move gallery filtering and sorting to a reusable worker ([8e59c19](https://github.com/Kuingsmile/piclist/commit/8e59c19))
+
+### :package: Chore
+
+* enhance build validation for pull requests and improve upload readiness checks ([e1f94f3](https://github.com/Kuingsmile/piclist/commit/e1f94f3))
+* optimize 7za handling during building ([760feaf](https://github.com/Kuingsmile/piclist/commit/760feaf))
+* remove a workflow file ([767cd46](https://github.com/Kuingsmile/piclist/commit/767cd46))
+* remove redundant dependencies and pin patched versions ([2c42246](https://github.com/Kuingsmile/piclist/commit/2c42246))
+* update  docs and ci ([74fcbe0](https://github.com/Kuingsmile/piclist/commit/74fcbe0))
+* update actions ([97e5b92](https://github.com/Kuingsmile/piclist/commit/97e5b92))
+* update winget files ([891f14b](https://github.com/Kuingsmile/piclist/commit/891f14b))
+
+### BREAKING CHANGES
+
+* After a gallery is saved in v2 format, every device syncing it needs a PicList version that supports
+v2.
 ## :tada: 3.6.1 (2026-10-14)
 
 ### :sparkles: Features
