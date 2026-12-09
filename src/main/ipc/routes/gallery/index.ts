@@ -152,7 +152,7 @@ const galleryRoutes = [
           if (unchanged) return []
           return [{ id: record.id, galleryTags }]
         })
-        if (updates.length && (await store.updateMany(updates)).success !== updates.length)
+        if (updates.length && (await store.updateTags(updates)).success !== updates.length)
           throw new RpcError('WRITE_FAILED')
       })
       return true

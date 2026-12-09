@@ -14,6 +14,7 @@ import { recoverLocalGallery, stateDir } from './storage'
 export interface GalleryStore extends DBStore {
   /** Read a fresh snapshot and keep gallery mutations locked until the operation completes. */
   withSnapshot<T>(operation: (snapshot: IGetResult<IObject>) => Promise<T>): Promise<T>
+  updateTags(items: { id: string; galleryTags: string[] }[]): ReturnType<DBStore['updateMany']>
 }
 
 function mutationIds(method: PropertyKey, args: any[]): Set<string> | undefined {
@@ -45,7 +46,7 @@ export function trackGalleryStore(store: DBStore, root: string): GalleryStore {
   const read = adapter.read.bind(adapter)
   const write = adapter.write.bind(adapter)
   let before: GalleryDocument | undefined
-  const mutations = new AsyncLocalStorage<Set<string>>()
+  const mutations = new AsyncLocalStorage<{ ids: Set<string>; tagsOnly: boolean }>()
   let verified = new Map<string, Revision>()
   const remember = (document: GalleryDocument) => {
     const next = new Map<string, Revision>()
@@ -75,11 +76,21 @@ export function trackGalleryStore(store: DBStore, root: string): GalleryStore {
   }
   adapter.write = async data => {
     if (!before) throw new GallerySyncError('Read the gallery before changing it.')
+    const mutation = mutations.getStore()
+    // DBStore timestamps every updateMany row. Keep each item's prior time for tag-only revisions.
+    if (mutation?.tagsOnly) {
+      for (const item of data.gallery) {
+        if (!mutation.ids.has(item.id)) continue
+        const updatedAt = verified.get(item.id)?.value?.updatedAt
+        if (updatedAt === undefined) delete item.updatedAt
+        else item.updatedAt = updatedAt
+      }
+    }
     // Hash exactly what the JSON store will persist, including omitted undefined
     // properties and Buffer/Date toJSON values. Never hash an in-memory object and
     // then persist a different representation of it.
     const gallery = data.gallery.map(withoutBackupPayload)
-    const dirty = mutations.getStore()
+    const dirty = mutation?.ids
     // A raw adapter client can change its last read in place, including __sync.
     const baseline = dirty
       ? before
@@ -109,14 +120,16 @@ export function trackGalleryStore(store: DBStore, root: string): GalleryStore {
             return operation(await target.get())
           })
       }
-      const value = Reflect.get(target, property)
+      const tagsOnly = property === 'updateTags'
+      const method = tagsOnly ? 'updateMany' : property
+      const value = Reflect.get(target, method)
       if (typeof value !== 'function') return value
       if (property === 'getAdapter') return value.bind(target)
       return (...args: unknown[]) =>
         locked(async () => {
-          const dirty = mutationIds(property, args)
+          const dirty = mutationIds(method, args)
           const operation = () => Reflect.apply(value, target, args)
-          return dirty ? mutations.run(dirty, operation) : operation()
+          return dirty ? mutations.run({ ids: dirty, tagsOnly }, operation) : operation()
         })
     },
   }) as GalleryStore
