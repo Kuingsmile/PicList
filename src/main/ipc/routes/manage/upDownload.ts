@@ -127,14 +127,16 @@ export default [
     type: IRPCType.INVOKE,
   },
   {
+    action: IRPCActionType.MANAGE_REVEAL_DOWNLOADED_FILE,
+    handler: async (_: IIPCEvent, [filePath]: [string]) => shell.showItemInFolder(filePath),
+  },
+  {
     action: IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER,
-    handler: async (_: IIPCEvent, args: [path?: string]) => {
-      const path = args[0]
-      if (path) {
-        shell.showItemInFolder(path)
-      } else {
-        shell.openPath(app.getPath('downloads'))
-      }
+    handler: async (_: IIPCEvent, [path]: [path?: string]) => {
+      const directory = path || app.getPath('downloads')
+      await fs.ensureDir(directory)
+      const error = await shell.openPath(directory)
+      if (error) throw new Error(error)
     },
   },
   {

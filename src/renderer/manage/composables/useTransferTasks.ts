@@ -47,7 +47,7 @@ export function useTransferTasks(options: TransferTaskOptions) {
 
   function revealDownload(task: IDownloadTask) {
     if (task.status === 'downloaded' && task.targetFilePath)
-      rendererIpc.sendRPC(IRPCActionType.MANAGE_OPEN_DOWNLOADED_FOLDER, task.targetFilePath)
+      rendererIpc.sendRPC(IRPCActionType.MANAGE_REVEAL_DOWNLOADED_FILE, task.targetFilePath)
   }
 
   const uploadTasks = useTransferTaskList('upload', uploadTaskList, () => tableActive.value)
