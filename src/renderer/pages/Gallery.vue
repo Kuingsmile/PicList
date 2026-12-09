@@ -433,6 +433,8 @@
             :view-mode="viewMode"
             :density="tableDensity"
             :columns="tableColumns"
+            :actions-width="112"
+            :context-actions="contextActions"
             :grid-item-height="gridItemHeight"
             :grid-breakpoints="effectiveGridBreakpoints"
             key-field="key"
@@ -448,6 +450,7 @@
             @select-all="setAllSelected"
             @sort="field => sortFile(field as GallerySortField)"
             @open="(_, index) => zoomImage(index)"
+            @context-open="hoverPreviewRef?.hide()"
             @preview="showHoverPreview"
             @preview-end="hoverPreviewRef?.scheduleHide()"
             @visible-indexes-change="handleVisibleIndexesChange"
@@ -478,16 +481,7 @@
                 @edit="tagEditor?.open([item])"
               />
             </template>
-            <template #actions="{ item, index, tabindex }">
-              <button
-                v-tooltip="t('common.fileTable.open')"
-                type="button"
-                :tabindex
-                :aria-label="t('common.fileTable.open')"
-                @click="zoomImage(index)"
-              >
-                <ImageIcon :size="16" />
-              </button>
+            <template #actions="{ item, tabindex }">
               <button
                 v-tooltip="t('pages.gallery.copy')"
                 type="button"
@@ -511,13 +505,14 @@
                 type="button"
                 :tabindex
                 :aria-label="t('pages.gallery.delete')"
-                @click="remove(item, index)"
+                @click="remove(item)"
               >
                 <TrashIcon :size="16" />
               </button>
             </template>
             <template #default="{ item, index }">
               <GalleryGridCard
+                :data-file-index="index"
                 :item
                 :selected="!!choosedList[item.id || '']"
                 :has-selection="selectedCount > 0"
@@ -528,7 +523,7 @@
                 @open="zoomImage(index)"
                 @copy="copy(item)"
                 @edit="openDialog(item)"
-                @remove="remove(item, index)"
+                @remove="remove(item)"
                 @edit-tags="tagEditor?.open([item])"
                 @load="onImageLoad(item)"
                 @error="onImageError(item)"
@@ -703,6 +698,15 @@ const { copy, remove, multiRemove, multiCopy } = useGalleryActions({
 })
 function openDialog(item: ImgInfo) {
   urlEditor.value?.open(item)
+}
+function contextActions(item: IGalleryItem, index: number) {
+  return [
+    { label: t('common.fileTable.open'), run: () => zoomImage(index) },
+    { label: t('pages.gallery.copy'), run: () => copy(item) },
+    { label: t('pages.gallery.changeImageUrl'), run: () => openDialog(item) },
+    { label: t('pages.gallery.tags.edit'), run: () => tagEditor.value?.open([item]) },
+    { label: t('pages.gallery.delete'), run: () => remove(item) },
+  ]
 }
 async function openBatchRename() {
   const total = filteredIds.value.length

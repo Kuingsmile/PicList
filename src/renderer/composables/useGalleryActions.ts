@@ -44,7 +44,7 @@ export function useGalleryActions({ choosedList, updateGallery, refresh }: Galle
     }
   }
 
-  async function remove(item: ImgInfo, _: number) {
+  async function remove(item: ImgInfo) {
     if (!item.id) return
 
     try {

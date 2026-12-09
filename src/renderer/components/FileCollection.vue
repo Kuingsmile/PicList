@@ -17,6 +17,8 @@
       :table-columns="columns.length + 2"
       :table-min-width="columns.reduce((sum, column) => sum + column.width, 44 + actionsWidth)"
       :table-label="label"
+      @contextmenu="openContextMenu"
+      @scroll.capture="closeContextMenu"
       @visible-indexes-change="onVisibleIndexesChange"
     >
       <template #columns>
@@ -169,16 +171,43 @@
         <div v-else aria-busy="true" class="h-full rounded-lg border border-border bg-bg-secondary" />
       </template>
     </VirtualScroller>
+    <div
+      ref="contextMenu"
+      popover="auto"
+      role="menu"
+      :aria-label="contextTarget?.item.fileName || label"
+      class="fixed inset-auto m-0 min-w-40 rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg"
+      @keydown.stop="moveVerticalFocus($event, 'button:not(:disabled)')"
+      @keydown.esc.prevent="closeContextMenu"
+      @keydown.tab="closeContextMenu"
+    >
+      <template v-if="contextTarget">
+        <div class="max-w-52 truncate px-2 py-1 text-xs text-secondary">{{ contextTarget.item.fileName }}</div>
+        <button
+          v-for="action in contextActions(contextTarget.item, contextTarget.index)"
+          :key="action.label"
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          class="block w-full cursor-pointer rounded-md px-2.5 py-1.5 text-left text-sm whitespace-nowrap text-main transition-colors duration-fast hover:bg-accent/10 focus:bg-accent/10 focus-visible:focus-ring disabled:opacity-40"
+          :disabled="action.disabled"
+          @click="runContextAction(action.run)"
+        >
+          {{ action.label }}
+        </button>
+      </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts" generic="T extends { fileName?: string; isDir?: boolean }">
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, FileIcon, FolderIcon } from '@lucide/vue'
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onDeactivated, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import VirtualScroller from '@/components/VirtualScroller.vue'
 import type { FileColumn } from '@/utils/fileCollection'
+import { moveVerticalFocus } from '@/utils/keyboardNavigation'
 
 defineSlots<{
   [cell: `cell-${string}`]: (props: { item: T; tabindex: number }) => unknown
@@ -199,6 +228,7 @@ const {
   sortField,
   sortAscending,
   label,
+  contextActions,
   actionsWidth = 144,
   previewId = undefined,
   selectRangeOnName = false,
@@ -215,6 +245,7 @@ const {
   sortField: string
   sortAscending: boolean
   label: string
+  contextActions: (item: T, index: number) => { label: string; disabled?: boolean; run: () => void }[]
   actionsWidth?: number
   resolveItem?: (item: T) => T | undefined
   previewId?: (item: T) => string | undefined
@@ -226,6 +257,7 @@ const emit = defineEmits<{
   selectAll: [selected: boolean]
   sort: [field: string]
   open: [item: T, index: number]
+  contextOpen: []
   preview: [item: T, anchor: Element]
   previewEnd: []
   visibleIndexesChange: [indexes: number[]]
@@ -234,6 +266,8 @@ const { t } = useI18n()
 const helpId = useId()
 const rootRef = useTemplateRef('rootRef')
 const scrollerRef = useTemplateRef('scrollerRef')
+const contextMenu = useTemplateRef('contextMenu')
+const contextTarget = shallowRef<{ item: T; index: number }>()
 const rowHeight = computed(() => (density === 'compact' ? 36 : 48))
 const focusKey = ref<string | number>()
 const rangeAnchor = ref<string | number>()
@@ -257,6 +291,39 @@ watch(
 )
 
 const cellText = (column: FileColumn<T>, item: T) => column.format?.(item) || String(column.value(item) ?? '—')
+
+async function openContextMenu(event: MouseEvent) {
+  const row = (event.target as Element).closest<HTMLElement>('[data-file-index]')
+  if (!row) return
+  const index = Number(row.dataset.fileIndex)
+  const entry = items[index]
+  const item = entry && (resolveItem ? resolveItem(entry) : entry)
+  if (!item) return
+  event.preventDefault()
+  contextTarget.value = { item, index }
+  emit('contextOpen')
+  await nextTick()
+  const menu = contextMenu.value
+  if (!contextTarget.value || !menu?.isConnected) return
+  menu.showPopover()
+  menu.style.left = Math.max(0, Math.min(event.clientX, window.innerWidth - menu.offsetWidth)) + 'px'
+  menu.style.top = Math.max(0, Math.min(event.clientY, window.innerHeight - menu.offsetHeight)) + 'px'
+  menu.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+}
+
+function closeContextMenu() {
+  const menu = contextMenu.value
+  if (menu?.matches(':popover-open')) menu.hidePopover()
+  contextTarget.value = undefined
+}
+
+function runContextAction(run: () => void) {
+  closeContextMenu()
+  run()
+}
+
+watch([() => items, () => viewMode, () => density], closeContextMenu)
+onDeactivated(closeContextMenu)
 
 function selectRange(index: number) {
   const anchor = keys.value.indexOf(rangeAnchor.value!)
@@ -335,6 +402,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
 }
 
 defineExpose({
+  closeContextMenu,
   refresh: () => scrollerRef.value?.refresh(),
   scrollToTop: () => scrollerRef.value?.scrollToTop(),
   scrollTo: (index: number) => scrollerRef.value?.scrollTo(index),

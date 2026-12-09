@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { CheckIcon, ClipboardIcon, EditIcon, Maximize2Icon, TrashIcon } from '@lucide/vue'
+import { CheckIcon, ClipboardIcon, EditIcon, TrashIcon } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -162,7 +162,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const activeControl = ref('preview')
 const cardActions = computed(() => [
-  { key: 'open', icon: Maximize2Icon, label: t('common.fileTable.open'), run: () => emit('open') },
   { key: 'copy', icon: ClipboardIcon, label: t('pages.gallery.copy'), run: () => emit('copy') },
   { key: 'edit', icon: EditIcon, label: t('pages.gallery.edit'), run: () => emit('edit') },
   { key: 'delete', icon: TrashIcon, label: t('pages.gallery.delete'), run: () => emit('remove') },

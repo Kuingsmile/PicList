@@ -3,8 +3,6 @@
     ref="bucketContainerRef"
     class="flex min-h-[240px] w-full min-w-0 flex-1 flex-col overflow-hidden p-2"
     @keydown.space.capture="previewFocusedRow"
-    @contextmenu="openContextMenu"
-    @scroll.capture="closeContextMenu"
   >
     <div
       v-if="filterList.length === 0 && isLoadingData"
@@ -44,6 +42,8 @@
       :sort-field="isLoadingData ? '' : currentSortType"
       :sort-ascending="sortAscending"
       :actions-width="184"
+      :context-actions="contextActions"
+      @context-open="copyDropdownIndex = -1"
       @select="(item, selected) => emit('select', item, selected)"
       @select-all="emit('select-all', $event)"
       @sort="field => emit('sort', field as ISortTypeList)"
@@ -389,29 +389,6 @@
         </div>
       </template>
     </FileCollection>
-    <div
-      ref="contextMenu"
-      popover="auto"
-      role="menu"
-      class="fixed inset-auto m-0 min-w-40 rounded-lg border border-border-secondary bg-bg-tertiary p-1 shadow-lg"
-      @keydown.esc.stop="closeContextMenu"
-      @click="closeContextMenu"
-    >
-      <template v-if="contextItem">
-        <div class="max-w-52 truncate px-2 py-1 text-xs text-secondary">{{ contextItem.fileName }}</div>
-        <button
-          v-for="action in contextActions"
-          :key="action.label"
-          type="button"
-          role="menuitem"
-          :class="[copyMenuItemClass, 'block w-full disabled:opacity-40']"
-          :disabled="action.disabled"
-          @click="action.run()"
-        >
-          {{ action.label }}
-        </button>
-      </template>
-    </div>
   </div>
 </template>
 
@@ -511,11 +488,7 @@ watch(accountScope, () => {
   webdavThumbnails.value = makeWebdavCache()
   signedThumbnails.value = makeSignedCache()
 })
-const contextMenu = useTemplateRef('contextMenu')
-const contextItem = shallowRef<BucketFile>()
-const contextActions = computed(() => {
-  const item = contextItem.value
-  if (!item) return []
+function contextActions(item: BucketFile) {
   return [
     { label: t('common.fileTable.open'), run: () => emit('open', item) },
     ...(!item.isDir && capabilities.value.canRename
@@ -533,7 +506,7 @@ const contextActions = computed(() => {
       run: () => emit('delete', item),
     },
   ]
-})
+}
 
 function previewFocusedRow(event: KeyboardEvent) {
   const target = event.target as HTMLElement
@@ -552,26 +525,6 @@ function previewFocusedRow(event: KeyboardEvent) {
   event.preventDefault()
   event.stopPropagation()
   if (!event.repeat) emit('open', item)
-}
-
-async function openContextMenu(event: MouseEvent) {
-  const row = (event.target as Element).closest<HTMLElement>('[data-file-index]')
-  const item = row && props.filterList[Number(row.dataset.fileIndex)]
-  const menu = contextMenu.value
-  if (!item || !menu) return
-  event.preventDefault()
-  contextItem.value = item
-  copyDropdownIndex.value = -1
-  await nextTick()
-  if (!menu.isConnected) return
-  menu.showPopover()
-  menu.style.left = Math.max(0, Math.min(event.clientX, window.innerWidth - menu.offsetWidth)) + 'px'
-  menu.style.top = Math.max(0, Math.min(event.clientY, window.innerHeight - menu.offsetHeight)) + 'px'
-  menu.querySelector('button')?.focus({ preventScroll: true })
-}
-
-function closeContextMenu() {
-  contextMenu.value?.hidePopover()
 }
 
 const copyDropdownIndex = ref(-1)
@@ -730,7 +683,7 @@ function getDropdownStyle(index: number) {
 }
 watch([layoutStyle, filterList, tableDensity], resetCopyDropdown)
 function resetCopyDropdown() {
-  closeContextMenu()
+  virtualScrollerRef.value?.closeContextMenu()
   copyDropdownIndex.value = -1
 }
 function onCopied() {
