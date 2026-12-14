@@ -1,3 +1,16 @@
+## :tada: 3.7.1 (2026-12-14)
+
+### :bug: Bug Fixes
+
+* fix config issue of lsky ([527ba6f](https://github.com/Kuingsmile/piclist/commit/527ba6f)), closes [#612](https://github.com/Kuingsmile/piclist/issues/612)
+
+### :pencil: Documentation
+
+* update docs ([1d67755](https://github.com/Kuingsmile/piclist/commit/1d67755))
+
+### :package: Chore
+
+* update winget files ([6f362cf](https://github.com/Kuingsmile/piclist/commit/6f362cf))
 # :tada: 3.7.0 (2026-12-08)
 
 ### :sparkles: Features
