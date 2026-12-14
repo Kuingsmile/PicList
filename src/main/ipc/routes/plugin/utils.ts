@@ -13,6 +13,7 @@ import { handleStreamlinePluginName } from '#/utils/strings'
 import { simpleClone } from '#/utils/values'
 import { ICOREBuildInEvent, IPicGoHelperType, IWindowList } from '~/constants'
 import { t } from '~/i18n'
+import { serializeConfigFields } from '~/ipc/configFields'
 import { showNotification } from '~/utils/notifications'
 
 // get uploader or transformer config
@@ -29,18 +30,6 @@ const getConfig = (name: string, type: keyof typeof IPicGoHelperType, ctx: PicGo
     }
     return config
   }
-}
-
-const handleConfigWithFunction = (config: any[]) => {
-  for (const i in config) {
-    if (typeof config[i].default === 'function') {
-      config[i].default = config[i].default()
-    }
-    if (typeof config[i].choices === 'function') {
-      config[i].choices = config[i].choices()
-    }
-  }
-  return config
 }
 
 const normalizePluginAuthor = (author: unknown): string => {
@@ -91,17 +80,17 @@ const getPluginList = async (): Promise<IPicGoPlugin[]> => {
           plugin: {
             fullName,
             name: handleStreamlinePluginName(fullName),
-            config: plugin.config ? handleConfigWithFunction(plugin.config(picgo)) : [],
+            config: plugin.config ? serializeConfigFields(plugin.config(picgo)) : [],
           },
           uploader: {
             name: uploaderName,
-            config: handleConfigWithFunction(
+            config: serializeConfigFields(
               getConfig(uploaderName, IPicGoHelperType.uploader as keyof typeof IPicGoHelperType, picgo),
             ),
           },
           transformer: {
             name: transformerName,
-            config: handleConfigWithFunction(
+            config: serializeConfigFields(
               getConfig(transformerName, IPicGoHelperType.transformer as keyof typeof IPicGoHelperType, picgo),
             ),
           },

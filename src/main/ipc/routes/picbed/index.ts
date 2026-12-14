@@ -4,6 +4,7 @@ import type { IPicGo } from 'piclist'
 
 import { RpcError } from '#/rpc'
 import { IRPCActionType, IRPCType } from '~/constants'
+import { serializeConfigFields } from '~/ipc/configFields'
 import { defineRpcHandler, RPCRouter } from '~/ipc/router'
 import deleteRoutes from '~/ipc/routes/picbed/delete'
 import getPicBeds from '~/utils/getPicBeds'
@@ -25,18 +26,6 @@ function emptyProfileContext(type: string): IPicGo {
   const ctx: IPicGo = Object.create(picgo)
   ctx.getConfig = (key?: string) => (key ? get(config, key) : config)
   return ctx
-}
-
-const handleConfigWithFunction = (config: any[]) => {
-  for (const i in config) {
-    if (typeof config[i].default === 'function') {
-      config[i].default = config[i].default()
-    }
-    if (typeof config[i].choices === 'function') {
-      config[i].choices = config[i].choices()
-    }
-  }
-  return config
 }
 
 const picbedRoutes = [
@@ -134,7 +123,7 @@ const picbedRoutes = [
     handler: async (_: IIPCEvent, [type, mode]: [type: string, mode?: 'defaults']) => {
       const uploader = picgo.helper.uploader.get(type)
       const fields = uploader?.config?.(mode === 'defaults' ? emptyProfileContext(type) : picgo) || []
-      return { config: handleConfigWithFunction(fields), name: uploader?.name || type }
+      return { config: serializeConfigFields(fields), name: uploader?.name || type }
     },
     type: IRPCType.INVOKE,
   },
