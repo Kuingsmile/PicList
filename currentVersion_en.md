@@ -1,3 +1,9 @@
+## 🎉 [v3.7.1] Release Notes
+
+### 🐛 Bug Fixes
+
+- Fixed an issue where Lsky Pro configuration could not be loaded.
+
 ## 🎉 [v3.7.0] Release Notes
 
 This release restores the built-in local file server, adds gallery tags, watermark presets and random watermarks, online text editing and a redesigned File Info dialog in Cloud Management, and a redesigned PicBed switcher. It also upgrades the gallery sync format, significantly speeds up gallery queries, cloud transfer queues, and SFTP previews, and updates PicList-Core to v3.2.0.
