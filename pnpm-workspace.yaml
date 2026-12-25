@@ -39,7 +39,7 @@ overrides:
   semver@^7.0.0: ^7.8.6
   source-map-js: ^1.2.4
   tmp@^0.2.0: ^0.2.7
-  upyun>axios: ^0.35.0
+  upyun>axios: ^0.36.0
   urllib@^2.44.0: ^2.44.1
 
 packageExtensions:
