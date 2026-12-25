@@ -200,7 +200,7 @@ overrides:
   semver@^7.0.0: ^7.8.6
   source-map-js: ^1.2.4
   tmp@^0.2.0: ^0.2.7
-  upyun>axios: ^0.35.0
+  upyun>axios: ^0.36.0
   urllib@^2.44.0: ^2.44.1
 
 packageExtensionsChecksum: sha256-fn0OZSzK76uv0Z/3wlnau7AScBVoDCe4VaNBIjgygak=
@@ -2590,8 +2590,8 @@ packages:
   aws4@1.13.2:
     resolution: {integrity: sha512-lHe62zvbTB5eEABUVi/AwVh0ZKY9rMMDhmm+eeyuuUQbQ3+J+fONVQOZyj+DdrvD4BY33uYniyRJ4UJIaSKAfw==}
 
-  axios@0.35.0:
-    resolution: {integrity: sha512-nIDzOGsDEAQZot5aP5ZZ6y/GRDv8woMaDJMab/VxlZIRw0OG6GPbkAMca55+AO1JgvRZquh5pp+RjzBDt0N2fQ==}
+  axios@0.36.0:
+    resolution: {integrity: sha512-CdC6KUc3hxtwTq2iYkZk8EDMXDbT6d5x99FlDajEmh32qHH877fBmRNjGzSs7wKMaIRCOhjYypV1HfRNFP319A==}
 
   axios@1.21.1:
     resolution: {integrity: sha512-6eI5Q/Y4u/Um9dDlsRoq5pY2rxnUTv+L4PpLitnbk/i4jb3MxLZ5CsN5Ih3IysbeRYK4pR+P7qfMsOQl9fwwFQ==}
@@ -4693,9 +4693,6 @@ packages:
   proper-lockfile@4.1.2:
     resolution: {integrity: sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==}
 
-  proxy-from-env@1.1.0:
-    resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
-
   proxy-from-env@2.1.0:
     resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
     engines: {node: '>=10'}
@@ -5537,6 +5534,7 @@ packages:
   webdav@5.11.0:
     resolution: {integrity: sha512-DbUS8rHvWse55EiHM0q5q1z3eVRCLWW7Va7mUqA2/JJdQHIew4Op2HTglHkBJDOAVrQeQf0I+REUJkIrYqtL+w==}
     engines: {node: '>=14'}
+    deprecated: 'This version of WebDAV contains critical vulnerabilities: please upgrade to at least 5.12.1'
 
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
@@ -7888,11 +7886,10 @@ snapshots:
 
   aws4@1.13.2: {}
 
-  axios@0.35.0(debug@4.4.3(supports-color@7.2.0)):
+  axios@0.36.0(debug@4.4.3(supports-color@7.2.0)):
     dependencies:
       follow-redirects: 1.16.3(debug@4.4.3(supports-color@7.2.0))
       form-data: 4.0.6
-      proxy-from-env: 1.1.0
     transitivePeerDependencies:
       - debug
 
@@ -9916,8 +9913,6 @@ snapshots:
       retry: 0.12.0
       signal-exit: 3.0.7
 
-  proxy-from-env@1.1.0: {}
-
   proxy-from-env@2.1.0: {}
 
   psl@1.15.0:
@@ -10594,7 +10589,7 @@ snapshots:
 
   upyun@3.4.6(debug@4.4.3(supports-color@7.2.0)):
     dependencies:
-      axios: 0.35.0(debug@4.4.3(supports-color@7.2.0))
+      axios: 0.36.0(debug@4.4.3(supports-color@7.2.0))
       base-64: 1.0.0
       form-data: 4.0.6
       hmacsha1: 1.0.0
